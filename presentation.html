@@ -1,0 +1,2595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>基于强对偶理论的分布鲁棒多状态投资组合优化</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
+  
+  <!-- MathJax Configuration -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true,
+        processEnvironments: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre']
+      },
+      svg: {
+        fontCache: 'global'
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <style>
+    /* CSS CSS VARIABLES & DESIGN TOKENS */
+    :root {
+      --color-primary: #622A8C;        /* 南京大学标准紫 */
+      --color-primary-light: #F3EEF8;  /* 浅紫底色 */
+      --color-primary-medium: #8A64A8; /* 中度紫（次要文字/图标） */
+      --color-primary-dark: #4A1D6B;   /* 深紫 */
+      
+      --color-bg-viewport: #EAECEF;    /* 视口背景（灰色外框） */
+      --color-bg-slide: #FFFFFF;       /* 幻灯片背景 */
+      
+      --color-text-main: #212529;      /* 主文本色（深碳灰） */
+      --color-text-muted: #6C757D;     /* 辅助文本色 */
+      --color-text-light: #ADB5BD;     /* 极淡文字 */
+      
+      --color-border: #E9ECEF;         /* 浅色边框 */
+      --color-border-accent: #E1D6ED;  /* 紫色系边框 */
+      
+      --color-success: #28A745;        /* 成功/收益 */
+      --color-success-light: #EBF7EE;
+      --color-danger: #DC3545;         /* 危险/回撤 */
+      --color-danger-light: #FDF3F4;
+      --color-warning: #FFC107;
+      
+      --shadow-slide: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+      --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.03);
+      --shadow-card-hover: 0 10px 25px rgba(98, 42, 140, 0.08);
+      
+      --font-sans: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Lantinghei SC", "Microsoft YaHei", sans-serif;
+      --font-serif: 'Noto Serif SC', "Georgia", "SimSun", serif;
+      --font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--color-bg-viewport);
+      font-family: var(--font-sans);
+      color: var(--color-text-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      user-select: none;
+    }
+
+    /* PRESENTATION CANVAS CONTAINER */
+    #presentation-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* SLIDES WRAPPER WITH ASPECT RATIO 16:9 */
+    .slides-wrapper {
+      width: 1920px;
+      height: 1080px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform-origin: center center;
+      transition: transform 0.2s cubic-bezier(0.1, 0.9, 0.2, 1);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* INDIVIDUAL SLIDE */
+    .slide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--color-bg-slide);
+      border-radius: 12px;
+      box-shadow: var(--shadow-slide);
+      padding: 60px 90px 50px 90px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(100px) scale(0.97);
+      transition: opacity 0.5s cubic-bezier(0.25, 1, 0.5, 1), 
+                  transform 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+    }
+
+    /* SLIDE STATES FOR TRANSITIONS */
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+      z-index: 10;
+    }
+
+    .slide.prev {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-100px) scale(0.97);
+      z-index: 1;
+    }
+
+    /* SLIDE SUB-COMPONENTS */
+    .slide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--color-border);
+      padding-bottom: 20px;
+      height: 70px;
+    }
+
+    .slide-header-left {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .slide-category {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--color-primary-medium);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      background: var(--color-primary-light);
+      padding: 6px 14px;
+      border-radius: 20px;
+    }
+
+    .slide-section-title {
+      font-size: 32px;
+      font-weight: 500;
+      color: var(--color-text-muted);
+    }
+
+    .slide-header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nju-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nju-logo-svg {
+      width: 28px;
+      height: 28px;
+      fill: var(--color-primary);
+    }
+
+    .nju-text {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 26px;
+      color: var(--color-primary);
+      letter-spacing: 1px;
+    }
+
+    /* SLIDE BODY - THE DYNAMIC GRID/FLEX AREA */
+    .slide-body {
+      flex-grow: 1;
+      padding: 30px 0 0 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      height: calc(100% - 130px);
+      gap: 45px;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--color-border);
+      padding-top: 15px;
+      height: 60px;
+      font-size: 20px;
+      color: var(--color-text-muted);
+    }
+
+    .slide-footer-left {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .slide-footer-right {
+      font-weight: 600;
+      color: var(--color-primary);
+    }
+
+    /* TYPOGRAPHY IN SLIDES */
+    h1.slide-title {
+      font-size: 80px;
+      font-weight: 800;
+      color: var(--color-primary);
+      margin-bottom: 10px;
+      line-height: 1.2;
+    }
+
+    h2.slide-subtitle {
+      font-size: 38px;
+      font-weight: 400;
+      color: var(--color-text-muted);
+      margin-bottom: 0;
+    }
+
+    .content-title {
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--color-primary-dark);
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .content-title::before {
+      content: "";
+      display: inline-block;
+      width: 10px;
+      height: 42px;
+      background: var(--color-primary);
+      border-radius: 3px;
+    }
+
+    p.paragraph {
+      font-size: 32px;
+      line-height: 1.6;
+      color: var(--color-text-main);
+      margin-bottom: 15px;
+    }
+
+    /* GRID LAYOUTS FOR CONTENT */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 50px;
+      align-items: start;
+      height: 100%;
+    }
+
+    .grid-2-valign-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 50px;
+      align-items: start;
+      height: 100%;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 30px;
+      align-items: stretch;
+    }
+
+    /* CARD COMPONENTS */
+    .card {
+      background: #FFFFFF;
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 35px 40px;
+      box-shadow: var(--shadow-card);
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      border-color: var(--color-border-accent);
+      box-shadow: var(--shadow-card-hover);
+      transform: translateY(-4px);
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--color-border);
+      transition: background 0.3s ease;
+    }
+
+    .card:hover::before {
+      background: var(--color-primary);
+    }
+
+    .card-purple {
+      background: var(--color-primary-light);
+      border-color: var(--color-border-accent);
+    }
+    
+    .card-purple::before {
+      background: var(--color-primary);
+    }
+
+    .card-title {
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--color-primary);
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-content {
+      font-size: 26px;
+      line-height: 1.6;
+      color: var(--color-text-main);
+    }
+
+    .card-content ul {
+      list-style-type: none;
+      padding-left: 0;
+    }
+
+    .card-content li {
+      position: relative;
+      padding-left: 30px;
+      margin-bottom: 12px;
+      font-size: 26px;
+    }
+
+    .card-content li::before {
+      content: "•";
+      color: var(--color-primary);
+      font-weight: bold;
+      position: absolute;
+      left: 0;
+    }
+
+    /* STATS & NUMBERS CALLOUT */
+    .stat-box {
+      text-align: center;
+      padding: 25px;
+    }
+
+    .stat-number {
+      font-size: 96px;
+      font-weight: 800;
+      color: var(--color-primary);
+      line-height: 1;
+      margin-bottom: 10px;
+      font-family: var(--font-sans);
+    }
+
+    .stat-label {
+      font-size: 28px;
+      color: var(--color-text-muted);
+      font-weight: 500;
+    }
+
+    /* BADGES */
+    .badge {
+      display: inline-block;
+      padding: 6px 12px;
+      font-size: 20px;
+      font-weight: 700;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .badge-primary {
+      background-color: var(--color-primary-light);
+      color: var(--color-primary);
+    }
+
+    .badge-success {
+      background-color: var(--color-success-light);
+      color: var(--color-success);
+    }
+
+    .badge-danger {
+      background-color: var(--color-danger-light);
+      color: var(--color-danger);
+    }
+
+    /* MATH BOX */
+    .math-box {
+      background-color: #FAF9FB;
+      border: 1px dashed var(--color-border-accent);
+      border-left: 5px solid var(--color-primary);
+      border-radius: 8px;
+      padding: 30px 40px;
+      margin: 25px 0;
+      font-size: 30px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    
+    .math-label {
+      font-size: 20px;
+      color: var(--color-text-muted);
+      font-weight: 600;
+      align-self: flex-start;
+      margin-bottom: 10px;
+    }
+
+    /* TABLES STYLE */
+    .table-container {
+      width: 100%;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-card);
+      background-color: #FFFFFF;
+    }
+
+    table.slide-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 24px;
+    }
+
+    table.slide-table th {
+      background-color: var(--color-primary);
+      color: #FFFFFF;
+      font-weight: 600;
+      padding: 18px 24px;
+      font-size: 26px;
+    }
+
+    table.slide-table td {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--color-border);
+      color: var(--color-text-main);
+    }
+
+    table.slide-table.table-compact {
+      font-size: 20px;
+    }
+
+    table.slide-table.table-compact th {
+      padding: 10px 18px;
+      font-size: 22px;
+    }
+
+    table.slide-table.table-compact td {
+      padding: 10px 18px;
+      font-size: 20px;
+    }
+
+    table.slide-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.slide-table tr:nth-child(even) {
+      background-color: #FDFCFE;
+    }
+
+    table.slide-table tr.highlight-row {
+      background-color: var(--color-primary-light);
+      font-weight: 600;
+    }
+
+    /* IMAGE CONTAINERS */
+    .image-wrapper {
+      position: relative;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background-color: #FFFFFF;
+      padding: 10px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      cursor: zoom-in;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .image-wrapper:hover {
+      border-color: var(--color-border-accent);
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .image-wrapper img {
+      max-width: 100%;
+      max-height: 85%;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+
+    .image-wrapper-zoom {
+      position: relative;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background-color: #FFFFFF;
+      padding: 12px;
+      box-shadow: var(--shadow-card);
+      cursor: zoom-in;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      height: 350px;
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+      z-index: 1;
+      overflow: visible;
+    }
+
+    .image-wrapper-zoom img {
+      max-width: 100%;
+      max-height: 80%;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+
+    .image-wrapper-zoom:hover {
+      border-color: var(--color-primary);
+      box-shadow: 0 15px 35px rgba(98, 42, 140, 0.15);
+      transform: scale(1.4);
+      z-index: 100;
+    }
+
+    .image-caption {
+      font-size: 18px;
+      color: var(--color-text-muted);
+      margin-top: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .zoom-hint {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(98, 42, 140, 0.8);
+      color: white;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 14px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .image-wrapper:hover .zoom-hint {
+      opacity: 1;
+    }
+
+    /* TIMELINE FLOW */
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      padding-left: 20px;
+    }
+
+    .timeline::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 4px;
+      width: 2px;
+      height: 100%;
+      background-color: var(--color-primary-light);
+    }
+
+    .timeline-item {
+      position: relative;
+      padding-bottom: 25px;
+    }
+
+    .timeline-item:last-child {
+      padding-bottom: 0;
+    }
+
+    .timeline-node {
+      content: "";
+      position: absolute;
+      top: 5px;
+      left: -20px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: var(--color-primary);
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 0 0 3px var(--color-primary-light);
+      z-index: 1;
+    }
+
+    .timeline-title {
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--color-primary);
+      margin-bottom: 8px;
+    }
+
+    .timeline-desc {
+      font-size: 24px;
+      color: var(--color-text-muted);
+      line-height: 1.5;
+    }
+
+    /* BACKGROUND ACCENT PATTERNS */
+    .bg-accent-left {
+      position: absolute;
+      top: -100px;
+      left: -100px;
+      width: 300px;
+      height: 300px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(98, 42, 140, 0.04) 0%, rgba(255, 255, 255, 0) 70%);
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .bg-accent-right {
+      position: absolute;
+      bottom: -150px;
+      right: -150px;
+      width: 450px;
+      height: 450px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(98, 42, 140, 0.05) 0%, rgba(255, 255, 255, 0) 75%);
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    /* PLAYER CONTROL INTERFACE (OVERLAY) */
+    .player-controls {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--color-border);
+      border-radius: 30px;
+      padding: 6px 20px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+      z-index: 1000;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .player-controls.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 15px);
+    }
+
+    .control-btn {
+      background: none;
+      border: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      color: var(--color-text-muted);
+      transition: all 0.2s ease;
+    }
+
+    .control-btn:hover {
+      background-color: var(--color-primary-light);
+      color: var(--color-primary);
+    }
+
+    .control-btn:active {
+      transform: scale(0.9);
+    }
+
+    .slide-indicator {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--color-text-main);
+      padding: 0 5px;
+      min-width: 60px;
+      text-align: center;
+    }
+
+    .divider {
+      width: 1px;
+      height: 20px;
+      background-color: var(--color-border);
+    }
+
+    /* TOP GLOBAL PROGRESS BAR */
+    .global-progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 4px;
+      background-color: rgba(98, 42, 140, 0.1);
+      z-index: 1001;
+    }
+
+    .global-progress-fill {
+      height: 100%;
+      width: 0%;
+      background-color: var(--color-primary);
+      transition: width 0.3s cubic-bezier(0.1, 0.9, 0.2, 1);
+    }
+
+    /* SIDEBAR NAVIGATION (TABLE OF CONTENTS) */
+    .sidebar-toc {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 320px;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.98);
+      border-right: 1px solid var(--color-border);
+      box-shadow: 15px 0 35px rgba(0, 0, 0, 0.05);
+      z-index: 999;
+      transform: translateX(-100%);
+      transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1);
+      padding: 40px 25px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-toc.active {
+      transform: translateX(0);
+    }
+
+    .toc-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--color-primary);
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--color-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .toc-list {
+      list-style: none;
+      overflow-y: auto;
+      flex-grow: 1;
+      padding-right: 5px;
+    }
+
+    .toc-item {
+      padding: 10px 15px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--color-text-muted);
+      margin-bottom: 5px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toc-item:hover {
+      background-color: var(--color-primary-light);
+      color: var(--color-primary);
+    }
+
+    .toc-item.active {
+      background-color: var(--color-primary);
+      color: white;
+      font-weight: 600;
+    }
+
+    /* IMAGE LIGHTBOX MODAL */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: rgba(18, 18, 18, 0.95);
+      z-index: 2000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 40px;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-content {
+      max-width: 90%;
+      max-height: 90%;
+      position: relative;
+    }
+
+    .modal-img {
+      max-width: 100%;
+      max-height: 85vh;
+      object-fit: contain;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+
+    .modal-caption {
+      color: #FFFFFF;
+      text-align: center;
+      margin-top: 15px;
+      font-size: 18px;
+      font-weight: 500;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: -40px;
+      right: 0;
+      color: #FFFFFF;
+      background: none;
+      border: none;
+      font-size: 30px;
+      cursor: pointer;
+      opacity: 0.8;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-close:hover {
+      opacity: 1;
+    }
+
+    /* KEYBOARD SHORTCUTS HINT MODAL */
+    .help-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: rgba(98, 42, 140, 0.2);
+      backdrop-filter: blur(4px);
+      z-index: 1999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .help-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .help-card {
+      background: #FFFFFF;
+      border-radius: 12px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+      padding: 35px;
+      max-width: 500px;
+      width: 90%;
+      border: 1px solid var(--color-border);
+      position: relative;
+    }
+
+    .help-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--color-primary);
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--color-primary-light);
+      padding-bottom: 10px;
+    }
+
+    .help-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 15px;
+      align-items: center;
+    }
+
+    .help-key {
+      background: #F1F3F5;
+      border: 1px solid #CED4DA;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-weight: bold;
+      box-shadow: 0 2px 0 #CED4DA;
+    }
+
+    .help-close-btn {
+      margin-top: 20px;
+      width: 100%;
+      background: var(--color-primary);
+      color: white;
+      border: none;
+      padding: 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.2s ease;
+    }
+
+    .help-close-btn:hover {
+      background: var(--color-primary-dark);
+    }
+
+    /* Table Expand Wrapper */
+    .table-expand-parent {
+      position: relative;
+      height: 320px;
+      margin-bottom: 25px;
+      z-index: 20;
+    }
+
+    .table-expand-parent:hover {
+      z-index: 1000;
+    }
+
+    .table-expand-wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      max-height: 320px;
+      transition: max-height 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s ease;
+    }
+
+    .table-expand-wrapper:hover {
+      max-height: 600px;
+      box-shadow: 0 15px 35px rgba(98, 42, 140, 0.25);
+      z-index: 100;
+    }
+
+    /* Large Image Hover-Zoom */
+    .image-wrapper-zoom-large {
+      position: relative;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background-color: #FFFFFF;
+      padding: 12px;
+      box-shadow: var(--shadow-card);
+      cursor: zoom-in;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 480px;
+      height: 220px;
+      transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+      z-index: 1;
+      overflow: visible;
+      transform-origin: center center;
+    }
+
+    .image-wrapper-zoom-large img {
+      max-width: 100%;
+      max-height: 85%;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+
+    .image-wrapper-zoom-large:hover {
+      border-color: var(--color-primary);
+      box-shadow: 0 30px 70px rgba(98, 42, 140, 0.35);
+      z-index: 100;
+    }
+
+    .zoom-center-top-right:hover {
+      transform: translate(-630px, 177.5px) scale(2.6);
+    }
+
+    .zoom-center-bottom-right:hover {
+      transform: translate(-630px, -307.5px) scale(2.6);
+    }
+
+    .zoom-center-top-left:hover {
+      transform: translate(630px, 177.5px) scale(3.0);
+    }
+
+    .zoom-center-bottom-left:hover {
+      transform: translate(630px, -307.5px) scale(3.0);
+    }
+
+    /* CUSTOM ICON DEFINITIONS (SVGs inline) */
+    .icon {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+      display: inline-block;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- GLOBAL PROGRESS BAR -->
+  <div class="global-progress-bar">
+    <div class="global-progress-fill" id="progressFill"></div>
+  </div>
+
+  <!-- MAIN CANVAS -->
+  <div id="presentation-container">
+    <div class="slides-wrapper" id="slidesWrapper">
+
+      <!-- ==================== SLIDE 1: COVER ==================== -->
+      <section class="slide active" id="slide-1">
+        <div class="bg-accent-left"></div>
+        <div class="bg-accent-right"></div>
+        
+        <!-- Top branding banner -->
+        <div style="display: flex; justify-content: center; width: 100%; margin-top: 20px;">
+          <div class="nju-brand">
+            <svg class="nju-logo-svg" viewBox="0 0 100 100">
+              <!-- Beautiful Stylized Shield / Crest SVG -->
+              <path d="M50,5 C25,5 20,25 20,45 C20,75 50,95 50,95 C50,95 80,75 80,45 C80,25 75,5 50,5 Z" fill="none" stroke="currentColor" stroke-width="6"/>
+              <path d="M50,15 L50,85 M25,45 L75,45 M35,28 C35,28 50,35 50,45 M65,28 C65,28 50,35 50,45" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="50" cy="45" r="10" fill="currentColor"/>
+              <path d="M40,65 L60,65 M45,75 L55,75" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+            </svg>
+            <span class="nju-text" style="font-size: 24px;">南京大学</span>
+          </div>
+        </div>
+
+        <!-- Center content -->
+        <div class="slide-body" style="text-align: center; justify-content: center; padding: 20px 0;">
+          <div style="max-width: 1400px; margin: 0 auto;">
+            <h1 class="slide-title" style="font-size: 78px; font-family: var(--font-serif); margin-bottom: 25px;">
+              基于强对偶理论的分布鲁棒<br>多状态投资组合优化
+            </h1>
+            <h2 class="slide-subtitle" style="font-size: 34px; font-weight: 500; color: var(--color-primary-medium); margin-bottom: 50px;">
+              —— Yang (2006) 遗传算法投资组合模型的改进与实验分析
+            </h2>
+            <div style="height: 3px; width: 150px; background: var(--color-primary); margin: 0 auto 50px auto; border-radius: 1.5px;"></div>
+          </div>
+        </div>
+
+        <!-- Cover Footer -->
+        <div style="display: flex; justify-content: space-around; width: 100%; max-width: 800px; margin: 0 auto; font-size: 24px; color: var(--color-text-muted); font-weight: 500; border-top: 1px solid var(--color-border); padding-top: 25px;">
+          <div>课程汇报：金融工程与系统建模</div>
+          <div>汇报人：南京大学课题组</div>
+          <div>日期：2026年5月21日</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 2: BACKGROUND - MARKOWITZ ==================== -->
+      <section class="slide" id="slide-2">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">01. 问题背景</span>
+            <span class="slide-section-title">经典马科维茨理论的缺陷</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div>
+              <div class="content-title">经典均值-方差模型 (MV)</div>
+              <p class="paragraph" style="margin-bottom: 25px;">
+                现代投资组合理论的基石是 Markowitz (1952) 均值-方差模型，它以确定的参数来寻求风险和收益之间的折中：
+              </p>
+              
+              <div class="math-box">
+                <div class="math-label">均值-方差目标函数</div>
+                $$\max_w \; w^T\mu - \frac{\delta}{2} w^T\Sigma w$$
+              </div>
+              
+              <p class="paragraph" style="margin-top: 25px; color: var(--color-text-muted);">
+                但该模型假设投资者已知资产的<strong>真实期望收益 $\mu$</strong> 和<strong>协方差矩阵 $\Sigma$</strong>。在实际应用中，这些参数必须依靠历史数据进行估计。
+              </p>
+            </div>
+            
+            <div class="timeline" style="padding-left: 30px; height: 80%; display: flex; flex-direction: column; justify-content: space-between;">
+              <div class="timeline-item" style="padding-bottom: 0;">
+                <div class="timeline-node"></div>
+                <div class="timeline-title">敏感度非对称（Chopra & Ziemba, 1993）</div>
+                <div class="timeline-desc" >
+                  均值估计误差对投资组合的影响约为方差估计误差的 <strong>10 倍</strong>。均值预测的微小偏差会导致资产配置的剧烈震荡。
+                </div>
+              </div>
+              <div class="timeline-item" style="padding-bottom: 0;">
+                <div class="timeline-node"></div>
+                <div class="timeline-title">极端化与集中配置</div>
+                <div class="timeline-desc" >
+                  模型倾向于把极高权重分配给估计均值偏高的“看起来好”的资产，导致样本外风险敞口极端集中。
+                </div>
+              </div>
+              <div class="timeline-item" style="padding-bottom: 0;">
+                <div class="timeline-node"></div>
+                <div class="timeline-title">极高的交易换手率</div>
+                <div class="timeline-desc" >
+                  当滚动更新估计参数时，最优权重剧烈变动，导致换手率和摩擦交易成本激增，吞噬纸面上的所有收益。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">2 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 3: BACKGROUND - YANG 2006 ==================== -->
+      <section class="slide" id="slide-3">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">01. 问题背景</span>
+            <span class="slide-section-title">Yang (2006) 贡献与局限性</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div>
+              <div class="content-title">Yang (2006) 论文的核心贡献</div>
+              <p class="paragraph">
+                Yang (2006) 在 <i>Computational Economics</i> 发表论文，提出利用前瞻性（Forward-looking）框架突破 MV 的静态局限，包含两大亮点：
+              </p>
+              <div class="card card-purple" style="margin-bottom: 20px;">
+                <div class="card-title">
+                  <span class="badge badge-primary">贡献 1</span> 遗传算法（GA）求解
+                </div>
+                <div class="card-content">
+                  不依赖梯度信息，通过种群进化在非凸、非光滑约束的复杂权重空间中搜索期望对数效用最大化的最优组合。
+                </div>
+              </div>
+              <div class="card card-purple">
+                <div class="card-title">
+                  <span class="badge badge-primary">贡献 2</span> 多状态情景树（Scenario Tree）
+                </div>
+                <div class="card-content">
+                  将未来状态离散化，通过前向预测和后向推导，模拟经济周期在不同状态间的转移，实现多期动态决策。
+                </div>
+              </div>
+            </div>
+            
+            <div>
+              <div class="content-title">原论文框架的三大硬伤</div>
+              <div class="grid-3" style="grid-template-columns: 1fr; gap: 15px;">
+                <div class="card">
+                  <div class="card-title" style="color: var(--color-danger);">
+                    1. 概率确定性幻觉
+                  </div>
+                  <div class="card-content">
+                    将状态经验发生概率 $\hat{\pi}$ 视为精准真值，完全忽略了 Knightian 不确定性（概率分布本身也存在估计误差）。
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="card-title" style="color: var(--color-danger);">
+                    2. GA 求解的随机与低效
+                  </div>
+                  <div class="card-content">
+                    作为随机启发式算法，GA 计算耗时极高，无法保证全局收敛，多次运行结果随机，且在滚动回测中耗费数小时。
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="card-title" style="color: var(--color-danger);">
+                    3. 情景树的指数爆炸
+                  </div>
+                  <div class="card-content">
+                    由于树结构节点数随周期呈指数增长 $N = S^T$，难以扩展到多于 10 种资产或更多决策期的实际场景。
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">3 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 4: DATASET - OVERVIEW ==================== -->
+      <section class="slide" id="slide-4">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">02. 测试数据集</span>
+            <span class="slide-section-title">数据来源与资产构成</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns: 1.1fr 0.9fr; align-items: stretch; flex-grow: 1;">
+            <div style="height: 100%; display: flex; flex-direction: column;">
+              <div class="content-title">多源真实市场数据集</div>
+              <p class="paragraph" style="margin-bottom: 20px;">
+                为克服合成数据的片面性，本实验使用两大国际权威金融数据库，覆盖 <strong>6 大全球主要大类资产</strong>。
+              </p>
+              
+              <div class="table-container" style="margin-bottom: 10px; flex-grow: 1; display: flex; flex-direction: column;">
+                <table class="slide-table table-compact" style="height: 100%; flex-grow: 1;">
+                  <thead>
+                    <tr>
+                      <th>大类资产</th>
+                      <th>代表代码</th>
+                      <th>数据来源</th>
+                      <th>特征属性</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>北美股票</td>
+                      <td><strong>NA_Stock</strong></td>
+                      <td>Kenneth French 三因子库</td>
+                      <td>发达国家核心资产，流动性极高</td>
+                    </tr>
+                    <tr>
+                      <td>欧洲股票</td>
+                      <td><strong>EU_Stock</strong></td>
+                      <td>Kenneth French 三因子库</td>
+                      <td>与美股高相关，受欧洲央行政策影响</td>
+                    </tr>
+                    <tr>
+                      <td>日本股票</td>
+                      <td><strong>JP_Stock</strong></td>
+                      <td>Kenneth French 三因子库</td>
+                      <td>独立经济周期，高波动与日元避险特征</td>
+                    </tr>
+                    <tr>
+                      <td>亚太股票</td>
+                      <td><strong>AP_Stock</strong></td>
+                      <td>Kenneth French 三因子库</td>
+                      <td>包含除日本外亚太，高成长、高波动</td>
+                    </tr>
+                    <tr>
+                      <td>美国国债</td>
+                      <td><strong>US_Bond</strong></td>
+                      <td>FRED (10年期国债收益率)</td>
+                      <td>久期近似回报计算，无风险对冲资产</td>
+                    </tr>
+                    <tr>
+                      <td>美国公司债</td>
+                      <td><strong>Corp_Bond</strong></td>
+                      <td>FRED (BAA级公司债收益率)</td>
+                      <td>久期近似回报，信用溢价与利差信号</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div class="card card-purple">
+                <div class="card-title">数据处理逻辑与久期近似</div>
+                <div class="card-content">
+                  对 FRED 收益率时间序列 $y_t$，由于原序列为收益率，本实验通过麦考利久期近似法将其转换为月度近似回报率：
+                  $$R_{bond, t} \approx - D_t \cdot \Delta y_t + \frac{y_{t-1}}{12}$$
+                  从而将利率波动转化为真实的债券投资组合损益表现。
+                </div>
+              </div>
+              
+              <div class="card" >
+                <div class="card-title">宏观数据图书馆的选择</div>
+                <div class="card-content">
+                  与原论文 MSCI 付费指数不同，本方案使用 <strong>Kenneth French 数据图书馆</strong> 与 <strong>FRED</strong>，均为完全免费公开的学术权威库，保证实验的 100% 可复现性与学术透明性。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">4 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 5: DATASET - STATS ==================== -->
+      <section class="slide" id="slide-5">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">02. 测试数据集</span>
+            <span class="slide-section-title">数据统计特征与市场历史</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns: 1.2fr 0.8fr;">
+            <div>
+              <div class="content-title">大类资产描述性统计 (1990.07 – 2026.03, 429个月)</div>
+              <div class="table-container">
+                <table class="slide-table">
+                  <thead>
+                    <tr>
+                      <th>资产代码</th>
+                      <th>月均收益(%)</th>
+                      <th>月标准差(%)</th>
+                      <th>最小值(%)</th>
+                      <th>最大值(%)</th>
+                      <th>年化夏普比率</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>NA_Stock</strong></td>
+                      <td>0.943</td>
+                      <td>4.364</td>
+                      <td>-18.330</td>
+                      <td>13.330</td>
+                      <td>0.749</td>
+                    </tr>
+                    <tr>
+                      <td><strong>EU_Stock</strong></td>
+                      <td>0.728</td>
+                      <td>4.927</td>
+                      <td>-21.940</td>
+                      <td>16.630</td>
+                      <td>0.512</td>
+                    </tr>
+                    <tr>
+                      <td><strong>JP_Stock</strong></td>
+                      <td>0.380</td>
+                      <td>5.446</td>
+                      <td>-16.780</td>
+                      <td>25.580</td>
+                      <td>0.242</td>
+                    </tr>
+                    <tr>
+                      <td><strong>AP_Stock</strong></td>
+                      <td>0.846</td>
+                      <td>5.673</td>
+                      <td>-25.920</td>
+                      <td>20.750</td>
+                      <td>0.516</td>
+                    </tr>
+                    <tr>
+                      <td><strong>US_Bond</strong></td>
+                      <td>0.423</td>
+                      <td>1.641</td>
+                      <td>-4.540</td>
+                      <td>8.530</td>
+                      <td>0.893</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Corp_Bond</strong></td>
+                      <td>0.609</td>
+                      <td>1.431</td>
+                      <td>-10.250</td>
+                      <td>6.160</td>
+                      <td>1.474</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="paragraph" style="font-size: 26px; color: var(--color-text-muted); margin-top: 15px;">
+                * 样本涵盖了2000年互联网泡沫破裂、2008年全球金融危机（GFC）、2020年新冠熔断、以及2022年美联储剧烈加息引发的股债双杀等历史性市场崩溃事件。
+              </p>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div class="card">
+                <div class="card-title">相关性特征分析</div>
+                <div class="card-content">
+                  <ul>
+                    <li><strong>股票之间相关性高 (0.47–0.81)</strong>：区域化分散股票配置的效果较为有限，全球协同效应明显。</li>
+                    <li><strong>股债之间几乎零相关 (-0.07–0.02)</strong>：资产配置的股债分散化价值极大，构成组合稳定的主要压舱石。</li>
+                    <li><strong>债券之间高度相关 (0.93)</strong>：无风险债与高评级公司债走势高度同步。</li>
+                  </ul>
+                </div>
+              </div>
+              
+              <div class="card card-purple" >
+                <div class="card-title">相比原论文的数据演变</div>
+                <div class="card-content">
+                  原论文时间跨度仅到2004年。本实验增加了 <strong>22 年</strong>的最前沿真实样本，对经历极端动荡后的现代投资策略，提出了严酷的考验。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">5 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 6: REPRODUCTION ==================== -->
+      <section class="slide" id="slide-6">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">03. 原始论文复现</span>
+            <span class="slide-section-title">验证原论文核心定性结论</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div>
+              <div class="content-title">复现模型与合成实验</div>
+              <p class="paragraph">
+                在 <code>reproduce_yang2006.py</code> 中，我们基于原论文 Table I 报告的统计参数构造了完全相同的合成多维数据集，并复现了四类基准模型：
+              </p>
+              <div class="grid-3" style="grid-template-columns: 1fr; gap: 20px; margin-top: 15px;">
+                <div class="card" style="padding: 25px 30px;">
+                  <div class="card-title" style="margin-bottom: 10px;">
+                    <span class="badge badge-primary" style="margin-right: 10px;">Model 1 & 2</span> 均值-方差 (MV) & 贝叶斯收缩
+                  </div>
+                  <div class="card-content">
+                    Jorion (1986) 收缩估计，将资产均值向全球最小方差组合均值进行收缩，以应对均值估计误差。
+                  </div>
+                </div>
+                <div class="card" style="padding: 25px 30px;">
+                  <div class="card-title" style="margin-bottom: 10px;">
+                    <span class="badge badge-primary" style="margin-right: 10px;">Model 3 & 4</span> GA 单状态 & GA 多状态模型
+                  </div>
+                  <div class="card-content">
+                    GA 在非负约束下最大化期望对数效用 $E[\ln(1+w^Tr)]$，多状态框架利用了基于平均收益排序分位的状态划分。
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 25px; justify-content: flex-start;">
+              <div class="card card-purple" style="padding: 25px 30px;">
+                <div class="card-title">方法与多状态前瞻优势</div>
+                <div class="card-content">
+                  <div style="margin-bottom: 20px; display: flex; gap: 15px; align-items: start;">
+                    <div style="background: var(--color-primary); color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; justify-content: center; align-items: center; font-weight: bold; flex-shrink: 0;">1</div>
+                    <div>
+                      <strong>GA 相比经典方法的优越性</strong><br>
+                      GA 单状态与多状态的夏普比率在合成数据上均显著跑赢经典 MV 模型和贝叶斯收缩模型，展示了效用最大化的效果。
+                    </div>
+                  </div>
+                  
+                  <div style="display: flex; gap: 15px; align-items: start;">
+                    <div style="background: var(--color-primary); color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; justify-content: center; align-items: center; font-weight: bold; flex-shrink: 0;">2</div>
+                    <div>
+                      <strong>多状态前瞻框架的超额收益</strong><br>
+                      利用情景树做周期划分的 <i>GA-Multi</i> 在夏普比率上显著高于忽略周期分位的 <i>GA-Single</i> 方案。
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card" style="padding: 25px 30px;">
+                <div class="card-title" style="color: var(--color-primary-dark);">结论三：组合权重稳定性</div>
+                <div class="card-content">
+                  <div style="display: flex; gap: 15px; align-items: start;">
+                    <div style="background: var(--color-primary); color: white; border-radius: 50%; width: 28px; height: 28px; display: flex; justify-content: center; align-items: center; font-weight: bold; flex-shrink: 0;">3</div>
+                    <div>
+                      <strong>权重稳定性提升</strong><br>
+                      GA 对数效用自动包含防爆防极值效应，其输出权重的波动振幅远小于经典均值-方差权重。
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">6 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 7: DRO IMPROVEMENT ==================== -->
+      <section class="slide" id="slide-7">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">04. 改进方案 (DRO)</span>
+            <span class="slide-section-title">基于强对偶理论的“降维打击”</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="content-title">从“启发式黑盒”到“严谨凸规划”</div>
+          <p class="paragraph" style="margin-bottom: 30px;">
+            虽然 Yang (2006) 取得了良好结果，但在数学和算法效率上存在瓶颈。我们提出<strong>强对偶分布鲁棒优化 (DRO)</strong> 框架，实现全方位升级：
+          </p>
+          
+          <div class="table-container">
+            <table class="slide-table" >
+              <thead>
+                <tr>
+                  <th style="width: 20%;">优化维度</th>
+                  <th style="width: 40%; background-color: #6c757d;">原论文方案 (Yang 2006)</th>
+                  <th style="width: 40%; background-color: var(--color-primary);">本方案改进 (DRO-Dual)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>不确定性建模</strong></td>
+                  <td><strong>点估计经验期望</strong>：完全依赖历史经验分布真值预测<br>$\max_w \sum_s \hat{\pi}_s \cdot \log(1 + w^T r_s)$</td>
+                  <td><span class="badge badge-success">分布鲁棒</span> <strong>模糊集对抗</strong>：最坏概率情况下的效用最大化<br>$\max_w \min_{\pi \in \mathcal{P}} \sum_s \pi_s \cdot \log(1 + w^T r_s)$</td>
+                </tr>
+                <tr>
+                  <td><strong>算法求解器</strong></td>
+                  <td><strong>遗传算法 (GA)</strong> 随机搜索，包含种群大小与变异选择，运行极慢，易落入局部最优。</td>
+                  <td><span class="badge badge-success">强对偶定理</span> <strong>单层凸优化问题</strong>，利用 CVXPY 建模并调用高性能商业级 Clarabel/SCS 求解器。</td>
+                </tr>
+                <tr>
+                  <td><strong>解的品质</strong></td>
+                  <td><strong>随机解</strong>，多次运行得到的资产权重不一致，不可复现。</td>
+                  <td><strong>确定性解</strong>，数学严格全局唯一最优解，100% 可复现。</td>
+                </tr>
+                <tr>
+                  <td><strong>计算效率</strong></td>
+                  <td><strong>极低</strong>，单次滚动窗口求解耗时数分钟，难以扩展大资产池。</td>
+                  <td><span class="badge badge-success">毫秒级</span> 求解，全部 369 个窗口滚动回测仅耗时 <strong>5 秒</strong>左右。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">7 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 8: DRO MODELING - STATE & AMBIGUITY ==================== -->
+      <section class="slide" id="slide-8">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">04. 改进方案 (DRO)</span>
+            <span class="slide-section-title">状态划分优化与模糊集构造</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="align-items: stretch; flex-grow: 1;">
+            <div style="height: 100%; display: flex; flex-direction: column;">
+              <div class="content-title">1. K-Means 多维状态聚类</div>
+              <p class="paragraph">
+                原论文仅通过一维资产收益率的排序来划分状态，无法捕捉多资产之间复杂的协方差相关系数结构。
+              </p>
+              <div class="card" style="margin-top: auto; margin-bottom: auto;">
+                <div class="card-content">
+                  本方案在包含 6 大资产的全部 6 维收益空间上，使用 <strong>K-Means 聚类 ($K=5$)</strong> 进行状态识别：
+                  <ul style="margin-top: 10px;">
+                    <li>每一个聚类中心 $r_s$ 对应一种典型的宏观经济/市场状态。</li>
+                    <li>该类别的样本占比 $\hat{\pi}_s$ 构成该状态的经验发生概率。</li>
+                    <li>设置 <code>n_init=30</code> 解决聚类对初始种子的敏感性。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            
+            <div>
+              <div class="content-title">2. 概率区间模糊集构造</div>
+              <p class="paragraph">
+                考虑到经验概率 $\hat{\pi}_s$ 存在不容忽视的估计误差，真实的状态概率 $\pi_s$ 被定义在一个以 $\hat{\pi}$ 为中心、半径为 $\epsilon$ 的区间模糊集 $\mathcal{P}$ 中：
+              </p>
+              
+              <div class="math-box" >
+                <div class="math-label">模糊集上下界</div>
+                $$l_s = \max(0, \hat{\pi}_s - \epsilon), \quad u_s = \min(1, \hat{\pi}_s + \epsilon)$$
+                $$\mathcal{P} = \left\{\pi \in \mathbb{R}^S : \sum_{s=1}^S \pi_s = 1, \; l_s \le \pi_s \le u_s\right\}$$
+              </div>
+              
+              <p class="paragraph" style="color: var(--color-text-muted); margin-top: 15px;">
+                投资者不再信任单一的经验概率估计，而是寻求能够防御该模糊集 $\mathcal{P}$ 内<strong>所有可能概率分布</strong>中最坏表现的投资决策。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">8 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 9: DRO MODELING - DUALITY ==================== -->
+      <section class="slide" id="slide-9">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">04. 改进方案 (DRO)</span>
+            <span class="slide-section-title">数学模型重构：强对偶转换</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2" style="grid-template-columns: 1.15fr 0.85fr;">
+            <div>
+              <div class="content-title">双层 Min-Max 问题等价转化</div>
+              <p class="paragraph" style="font-size: 25px; line-height: 1.5; margin-bottom: 10px;">
+                最坏情况下的最大化期望对数效用形式为双层优化问题：
+                $$\max_{w \in \mathcal{W}} \left( \min_{\pi \in \mathcal{P}} \sum_{s=1}^S \pi_s \ln(1 + w^T r_s) \right)$$
+                内层是一个关于概率向量 $\pi$ 的线性规划。基于强对偶性，可将双层优化等价转化为单层凸规划：
+              </p>
+              
+              <div class="math-box" style="font-size: 24px; padding: 15px 25px; margin: 15px 0;">
+                <div class="math-label">分布鲁棒强对偶目标形式 (DRO-Dual)</div>
+                $$\begin{aligned}
+                \max_{w, \lambda, \alpha, \beta} \quad & \lambda - \sum_{s=1}^S u_s \alpha_s + \sum_{s=1}^S l_s \beta_s - \gamma \left\|w - \frac{1}{N}\mathbf{1}\right\|_2^2 \\
+                \text{s.t.} \quad & \lambda - \alpha_s + \beta_s \le \ln(1 + w^T r_s), \quad \forall s = 1, \dots, S \\
+                & \sum_{i=1}^N w_i = 1, \quad w_i \ge 0, \quad \alpha_s \ge 0, \quad \beta_s \ge 0
+                \end{aligned}$$
+              </div>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div class="card card-purple">
+                <div class="card-title">正则化与稳定性保障</div>
+                <div class="card-content">
+                  为保证在极端牛熊市中的资产权重合理分散，目标函数引入了 <strong>L2 正则化惩罚项</strong> $-\gamma \|w - \frac{1}{N}\mathbf{1}\|_2^2$，这里设强度为 <strong>$\gamma = 0.01$</strong>。<br>
+                  这在数学上保证了权重不会因局部的微小变动而直接落入极端角点，从而有效控制了月度换手率。
+                </div>
+              </div>
+              
+              <div class="card" >
+                <div class="card-title">求解效率的飞跃</div>
+                <div class="card-content">
+                  对数项约束 $\ln(1+w^Tr_s)$ 可化为标准<strong>指数锥 (Exponential Cone)</strong>。由于问题是严格凸的，使用现代指数锥求解器（如 <i>Clarabel</i>）能够在数毫秒内解出绝对唯一的全局最优解，解的品质极其稳定。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">9 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 10: EXPERIMENTAL DESIGN ==================== -->
+      <section class="slide" id="slide-10">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">04. 改进方案 (DRO)</span>
+            <span class="slide-section-title">实验设计与五组对照模型</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div>
+              <div class="content-title">五组回测对照模型设计</div>
+              <p class="paragraph" style="margin-bottom: 20px;">
+                为了严谨分离“求解方法”、“状态生成方法”和“鲁棒性”带来的差异，我们设计了五组平行对照策略：
+              </p>
+              
+              <div class="table-container">
+                <table class="slide-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>对照策略</th>
+                      <th>核心优化机制</th>
+                      <th>角色定位</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>1</td>
+                      <td><strong>MV</strong></td>
+                      <td>经典均值-方差解析最优解</td>
+                      <td>传统基准</td>
+                    </tr>
+                    <tr>
+                      <td>2</td>
+                      <td><strong>Bayesian</strong></td>
+                      <td>Jorion 贝叶斯均值收缩模型</td>
+                      <td>学术经典对照</td>
+                    </tr>
+                    <tr>
+                      <td>3</td>
+                      <td><strong>MS-GA</strong></td>
+                      <td>K-Means状态 + 遗传算法启发式搜索</td>
+                      <td>原论文代表(升级聚类)</td>
+                    </tr>
+                    <tr>
+                      <td>4</td>
+                      <td><strong>MS-Convex</strong></td>
+                      <td>K-Means状态 + 凸优化全局唯一求解</td>
+                      <td>剥离GA算法寻优误差</td>
+                    </tr>
+                    <tr class="highlight-row">
+                      <td>5</td>
+                      <td><strong>DRO-Dual</strong></td>
+                      <td>强对偶单层优化 + 概率模糊集限制 ($\epsilon=0.05$)</td>
+                      <td><strong>本文提出改进方案</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div class="card card-purple">
+                <div class="card-title">滚动回测机制 (Out-of-Sample)</div>
+                <div class="card-content">
+                  <ul>
+                    <li><strong>滚动训练窗口</strong>：60个月。依靠前60个月的历史数据完成状态生成、估计和模型求解。</li>
+                    <li><strong>预测与执行</strong>：基于求解权重计算第61个月的样本外回报率。</li>
+                    <li><strong>总回测窗口数</strong>：429 - 60 = <strong>369 个样本外独立月度观测</strong>。</li>
+                    <li><strong>消除GA随机性</strong>：MS-GA 采用 15 次独立运行求均值，防止单次局部解带来偏见。</li>
+                  </ul>
+                </div>
+              </div>
+              
+              <div class="card" >
+                <div class="card-title">科学评价指标</div>
+                <div class="card-content">
+                  包括：<strong>月均毛/净收益、波动率、夏普比率、最大回撤、月均换手率</strong>，以及完成 369 次滚动回测的<strong>系统总计算耗时</strong>。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">10 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 11: RESULTS - PERFORMANCE TABLE ==================== -->
+      <section class="slide" id="slide-11">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">05. 实验结果分析</span>
+            <span class="slide-section-title">核心性能对比与交易成本冲击</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="content-title">毛收益与净收益 (扣除 15 bps 单边换手成本) 全景对比</div>
+          
+          <div class="table-expand-parent">
+            <div class="table-expand-wrapper table-container" style="margin-bottom: 0;">
+              <table class="slide-table" style="text-align: center;">
+                <thead>
+                  <tr>
+                    <th rowspan="2" style="text-align: left; vertical-align: middle; padding-left: 20px;">方法策略</th>
+                    <th colspan="3" style="background-color: #6c757d;">纸面毛收益指标 (Gross)</th>
+                    <th colspan="4" style="background-color: var(--color-primary-dark);">扣除交易成本净收益指标 (Net)</th>
+                    <th rowspan="2" style="vertical-align: middle;">换手率 (月均)</th>
+                    <th rowspan="2" style="vertical-align: middle;">计算耗时 (秒)</th>
+                  </tr>
+                  <tr>
+                    <th>月收益</th>
+                    <th>波动率</th>
+                    <th>夏普比率</th>
+                    <th>净月收益</th>
+                    <th>净夏普</th>
+                    <th>最大回撤</th>
+                    <th>年化摩擦成本</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="text-align: left; font-weight: bold; padding-left: 20px;">Mean-Variance</td>
+                    <td>0.726%</td>
+                    <td>15.047%</td>
+                    <td>0.0482</td>
+                    <td>0.145%</td>
+                    <td><span class="badge badge-danger">0.0096</span></td>
+                    <td>-100.09%</td>
+                    <td>6.99%</td>
+                    <td>3.885</td>
+                    <td><strong>0.0</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="text-align: left; font-weight: bold; padding-left: 20px;">Bayesian</td>
+                    <td>0.357%</td>
+                    <td>2.356%</td>
+                    <td>0.1515</td>
+                    <td>0.246%</td>
+                    <td>0.0916</td>
+                    <td>-62.52%</td>
+                    <td>1.34%</td>
+                    <td>0.742</td>
+                    <td><strong>0.0</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="text-align: left; font-weight: bold; padding-left: 20px;">MS-GA (原论文方法)</td>
+                    <td>0.629%</td>
+                    <td>3.076%</td>
+                    <td>0.2045</td>
+                    <td>0.591%</td>
+                    <td>0.1920</td>
+                    <td>-39.57%</td>
+                    <td>0.46%</td>
+                    <td>0.258</td>
+                    <td>111.1</td>
+                  </tr>
+                  <tr>
+                    <td style="text-align: left; font-weight: bold; padding-left: 20px;">MS-Convex</td>
+                    <td>0.687%</td>
+                    <td>3.701%</td>
+                    <td>0.1855</td>
+                    <td>0.669%</td>
+                    <td>0.1807</td>
+                    <td>-53.63%</td>
+                    <td><strong>0.22%</strong></td>
+                    <td><strong>0.120</strong></td>
+                    <td>4.1</td>
+                  </tr>
+                  <tr class="highlight-row">
+                    <td style="text-align: left; padding-left: 20px;">DRO-Dual (本方案)</td>
+                    <td>0.576%</td>
+                    <td>2.490%</td>
+                    <td><strong>0.2312</strong></td>
+                    <td>0.558%</td>
+                    <td><span class="badge badge-success" style="padding: 4px 10px;">0.2238</span></td>
+                    <td><strong>-39.82%</strong></td>
+                    <td><strong>0.22%</strong></td>
+                    <td>0.121</td>
+                    <td>5.4</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-3" style="gap: 30px;">
+            <div class="card" style="padding: 25px 30px;">
+              <div class="card-title" style="margin-bottom: 8px;">① 传统 MV 策略彻底崩溃</div>
+              <div class="card-content">
+                MV 组合受制于估计误差产生极端配置，月均换手率达 388.5%。扣除 15 bps 摩擦后，夏普比率接近清零，年化换手成本高达 6.99%，现实中完全不可行。
+              </div>
+            </div>
+            <div class="card" style="padding: 25px 30px;">
+              <div class="card-title" style="margin-bottom: 8px;">② MS-GA 遭遇随机换手损耗</div>
+              <div class="card-content">
+                原论文 GA 方法虽表现良好，但在 369 个月的样本外运行中耗时 111.1 秒。其随机寻优导致了不必要的异常高换手，净夏普受损幅显著大于凸优化方案。
+              </div>
+            </div>
+            <div class="card" style="padding: 25px 30px;">
+              <div class="card-title" style="margin-bottom: 8px;">③ DRO-Dual 凸显鲁棒抗震性</div>
+              <div class="card-content">
+                <strong>DRO-Dual 在毛/净夏普指标上均雄踞第一。</strong> 净夏普仅微降 3.2%（年化换手费用仅 0.22%），比 MV 提升 <strong>23 倍</strong>，是真正的“可执行”最优解。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">11 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 12: RESULTS - WEIGHT STABILITY ==================== -->
+      <section class="slide" id="slide-12">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">05. 实验结果分析</span>
+            <span class="slide-section-title">权重时序稳定性与组合分散特征</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2-valign-top" style="grid-template-columns: 1fr 480px; gap: 60px; flex-grow: 1; height: 100%;">
+            <div style="display: flex; flex-direction: column; gap: 20px; justify-content: flex-start; height: 100%;">
+              <div>
+                <div class="content-title">资产权重与仓位动态分析</div>
+                <p class="paragraph" style="font-size: 24px; margin-bottom: 12px; line-height: 1.4;">
+                  通过对资产仓位的时序跟踪（见右侧图表），可以看出不同优化模型的底层逻辑差异：
+                </p>
+                <div class="card" style="margin-bottom: 15px; padding: 50px 24px;">
+                  <div class="card-title">
+                    <span class="badge badge-danger">MV</span> 极端跳变与“全仓倾向”
+                  </div>
+                  <div class="card-content" style="font-size: 24px; line-height: 1.5;">
+                    图表中的蓝色虚线呈锯齿状，频繁在 0 与 1 之间跳跃（如对亚太股票 AP_Stock 全进全出），在面积图上呈现出不规则的分层割裂。
+                  </div>
+                </div>
+                <div class="card" style="padding: 50px 24px;">
+                  <div class="card-title">
+                    <span class="badge badge-success">DRO-Dual</span> 平滑渐变与稳定分散
+                  </div>
+                  <div class="card-content" style="font-size: 24px; line-height: 1.5;">
+                    红色实线过渡极其平滑。大类资产组合在时序上维持稳定配置。L2 正则化在牛市合理分散了股票仓位，而在 2008 年金融危机后，系统自适应地将更多权重安全滑移至债券资产（US_Bond, Corp_Bond）。
+                  </div>
+                </div>
+              </div>
+              
+              <div class="card card-purple" style="padding: 50px 24px;">
+                <div class="card-content" style="font-size: 24px; line-height: 1.5;">
+                  <strong>对称对数坐标（Symlog）的必要性</strong>：由于各资产权重常分布在极小比例，权重时序图引入 Symlog 纵轴，使 0.1% 的持仓微调与 50% 的重仓变动在同图中均清晰可见，保障了数据可视化质量。
+                </div>
+              </div>
+            </div>
+            
+            <div style="display: flex; flex-direction: column; gap: 20px; align-items: stretch; width: 100%; height: 100%;">
+              <div class="image-wrapper-zoom-large zoom-center-top-right" style="height: calc(43% - 10px); width: 100%; max-width: 480px; margin-left: auto;" onclick="openLightbox('./figure_dro_weight_stability.png', '各资产权重时序对比（5种策略叠加）')">
+                <img src="./figure_dro_weight_stability.png" alt="各资产权重时序对比">
+                <div class="image-caption">图 5.1 各资产权重时序对比</div>
+              </div>
+              
+              <div class="image-wrapper-zoom-large zoom-center-bottom-right" style="height: calc(43% - 10px); width: 100%; max-width: 480px; margin-left: auto;" onclick="openLightbox('./figure_dro_all_weights.png', '各方法投资组合构成堆叠面积图（各资产占比时序）')">
+                <img src="./figure_dro_all_weights.png" alt="各方法组合构成堆叠面积图">
+                <div class="image-caption">图 5.2 各方法组合构成堆叠面积图</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">12 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 13: RESULTS - TURNOVER & EPSILON ==================== -->
+      <section class="slide" id="slide-13">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">05. 实验结果分析</span>
+            <span class="slide-section-title">换手率特征与模糊半径 $\epsilon$ 敏感性</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2-valign-top" style="grid-template-columns: 480px 1fr; gap: 40px; flex-grow: 1; height: 100%;">
+            <div style="display: flex; flex-direction: column; gap: 20px; align-items: stretch; width: 100%; height: 100%;">
+              <div class="image-wrapper-zoom-large zoom-center-top-left" style="height: calc(50% - 10px); width: 100%; max-width: 480px; margin-right: auto;" onclick="openLightbox('./figure_dro_turnover.png', '各策略滚动回测月均换手率对比')">
+                <img src="./figure_dro_turnover.png" alt="换手率对比">
+                <div class="image-caption">图 5.3 五种策略的换手率柱状图</div>
+              </div>
+              
+              <div class="image-wrapper-zoom-large zoom-center-bottom-left" style="height: calc(50% - 10px); width: 100%; max-width: 480px; margin-right: auto;" onclick="openLightbox('./figure_dro_epsilon_sensitivity.png', 'DRO-Dual 夏普比率随模糊度参数 ε 变化曲线')">
+                <img src="./figure_dro_epsilon_sensitivity.png" alt="ε 敏感性分析">
+                <div class="image-caption">图 5.4 模糊度参数 $\epsilon$ 敏感性曲线</div>
+              </div>
+            </div>
+            
+            <div style="display: flex; flex-direction: column; gap: 20px; justify-content: flex-start; height: 100%;">
+              <div>
+                <div class="content-title">换手控制与“适度鲁棒最优”</div>
+                
+                <div class="card" style="margin-bottom: 20px; padding: 25px 30px;">
+                  <div class="card-title" style="margin-bottom: 8px;">
+                    换手率：纸面 Alpha 的粉碎机
+                  </div>
+                  <div class="card-content">
+                    DRO-Dual 与 MS-Convex 具有基本一致的超低月换手（<strong>0.12</strong>），意味着每月仅微调约 12% 资产配比。这仅是 MV 换手率的 <strong>3%</strong>，是 MS-GA 换手率的 <strong>13%</strong>。低换手确保策略不受高频交易费用的侵蚀。
+                  </div>
+                </div>
+                
+                <div class="card card-purple" style="padding: 25px 30px;">
+                  <div class="card-title" style="margin-bottom: 8px;">
+                    $\epsilon$ 的经济学启示：适度鲁棒
+                  </div>
+                  <div class="card-content">
+                    观察倒 U 形曲线图：
+                    <ul style="margin-top: 5px; padding-left: 15px;">
+                      <li><strong>$\epsilon=0$</strong>: 完全信任历史经验概率 → “死于无知”（无法应对样本外误差）。</li>
+                      <li><strong>$\epsilon > 0.12$</strong>: 极度悲观最坏预测 → “死于恐惧”（过度保守损害收益）。</li>
+                      <li><strong>$\epsilon \approx 0.05$</strong>: 倒 U 形最高点，最优风险管理折中。</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+              
+              <div style="font-size: 26px; color: var(--color-text-muted); border-left: 3px solid var(--color-primary); padding-left: 10px; margin-top: 10px;">
+                本实验最优模糊集半径设为 $\epsilon = 0.05$，完美匹配倒 U 形的最优平衡值，反映了概率不确定性管理的必要性。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">13 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 14: RESULTS - CUMULATIVE WEALTH ==================== -->
+      <section class="slide" id="slide-14">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">05. 实验结果分析</span>
+            <span class="slide-section-title">累计净值增长与最大回撤控制</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2-valign-top" style="grid-template-columns: 0.95fr 1.05fr;">
+            <div style="display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div>
+                <div class="content-title">穿越周期的复利财富表现</div>
+                <p class="paragraph">
+                  右图清晰勾勒了五种组合策略在 369 个样本外月份中，扣除单边 15 bps 摩擦后的累计财富曲线（对数坐标）：
+                </p>
+                
+                <div class="timeline" style="padding-left: 20px;">
+                  <div class="timeline-item" style="padding-bottom: 18px;">
+                    <div class="timeline-node"></div>
+                    <div class="timeline-title" >2000 互联网泡沫：经典 MV 出局</div>
+                    <div class="timeline-desc">
+                      由于高频换手费用，MV 净值在泡沫破灭中直接崩溃至 0.01 且无法翻身。
+                    </div>
+                  </div>
+                  <div class="timeline-item" style="padding-bottom: 18px;">
+                    <div class="timeline-node"></div>
+                    <div class="timeline-title" >2008 全球金融危机 (GFC)：DRO 展现防守韧性</div>
+                    <div class="timeline-desc">
+                      金融海啸肆虐下，DRO-Dual 的最大回撤控制在 -39.8%，远优于 MS-Convex 的 -53.6% 与 Bayesian 的 -62.5%。
+                    </div>
+                  </div>
+                  <div class="timeline-item" style="padding-bottom: 0;">
+                    <div class="timeline-node"></div>
+                    <div class="timeline-title" >2020 疫情大熔断：快速修复与新高</div>
+                    <div class="timeline-desc">
+                      疫情危机爆发后，DRO-Dual 凭借概率约束防守层快速吸纳债券回报，并在危机后迅速反弹创出财富终值历史新高。
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card-purple" style="padding: 25px 30px;">
+                <div class="card-content">
+                  <strong>DRO-Dual 下方回撤副图</strong>：直观显示其回撤的频率和持续时间。其不仅深度浅，且在多次历史危机中具有显著更短的“回撤修复期”，证明其在战术概率防御层具有超额抗毁性。
+                </div>
+              </div>
+            </div>
+            
+            <div class="image-wrapper" onclick="openLightbox('./figure_dro_cumulative_wealth.png', '五种策略扣除交易成本后的累计财富增长曲线（对数坐标）与 DRO-Dual 回撤曲线')">
+              <img src="./figure_dro_cumulative_wealth.png" alt="累计净值曲线">
+              <div class="image-caption">图 5.5 累计净值曲线（对数坐标，标记三次危机）+ DRO-Dual 回撤副图</div>
+              <div class="zoom-hint">🔍</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">14 / 15</div>
+        </div>
+      </section>
+
+      <!-- ==================== SLIDE 15: CONCLUSION ==================== -->
+      <section class="slide" id="slide-15">
+        <div class="slide-header">
+          <div class="slide-header-left">
+            <span class="slide-category">06. 总结与展望</span>
+            <span class="slide-section-title">学术贡献、核心结论与未来方向</span>
+          </div>
+          <div class="slide-header-right">
+            <div class="nju-brand"><span class="nju-text">NJU</span></div>
+          </div>
+        </div>
+
+        <div class="slide-body">
+          <div class="grid-2">
+            <div>
+              <div class="content-title">核心实验结论</div>
+              <div class="grid-3" style="grid-template-columns: 1fr; gap: 25px;">
+                <div class="card" style="padding: 20px 25px;">
+                  <div class="card-title">
+                    <span class="badge badge-success">毛/净双料冠军</span>
+                  </div>
+                  <div class="card-content" style="font-size: 24px;">
+                    DRO-Dual 扣除成本后的净夏普比率为 <strong>0.2238</strong>（相比毛收益仅降 3.2%），年化摩擦成本仅 0.22%，防守低耗优势在真实市场中获得结构性确立。
+                  </div>
+                </div>
+                
+                <div class="card" style="padding: 20px 25px;">
+                  <div class="card-title">
+                    <span class="badge badge-success">数学规划彻底胜出</span>
+                  </div>
+                  <div class="card-content" style="font-size: 24px;">
+                    通过强对偶化简，CVXPY 求解速度相比原论文遗传算法提升 <strong>21-27 倍</strong>。且摆脱了 GA 的随机性和局部收敛漏洞，实现了确定性全局最优。
+                  </div>
+                </div>
+
+                <div class="card" style="padding: 20px 25px;">
+                  <div class="card-title">
+                    <span class="badge badge-success">适度鲁棒的经济学合理性</span>
+                  </div>
+                  <div class="card-content" style="font-size: 24px;">
+                    倒 U 形的 $\epsilon$ 敏感性曲线证明了：既不能完全信任历史数据，也不能陷入过度悲观的保守主义。
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div style="padding-left: 20px; display: flex; flex-direction: column; gap: 35px; justify-content: flex-start;">
+              <div class="card card-purple" style="padding: 25px 30px;">
+                <div class="card-title">方法论创新贡献</div>
+                <div class="card-content" style="font-size: 24px; line-height: 1.6;">
+                  本方案以<b>最差分布概率对抗</b>代替原论文的精准经验概率假设，将难以求解的 Min-Max 双层博弈问题，通过强对偶定理，完美化简为<b>毫秒级求解的单层指数锥凸优化</b>。状态生成从简单的一维排序升级为 <b>K-Means 6维资产协同聚类</b>，并增加了对微小概率状态的合并处理，数值上高度稳健。
+                </div>
+              </div>
+              
+              <div class="card" style="padding: 25px 30px;">
+                <div class="card-title">未来拓展方向</div>
+                <div class="card-content" style="font-size: 24px; line-height: 1.6;">
+                  <ul>
+                    <li><strong>Wasserstein 模糊集</strong>：运用 Wasserstein 距离替代箱式概率区间限制，建立更紧的数据驱动概率包络面。</li>
+                    <li><strong>自适应正则化 $\gamma$</strong>：根据市场宏观波动率动态调整 L2 惩罚项大小。</li>
+                    <li><strong>在线优化 (OCO)</strong>：结合在线凸优化框架，实现零起步动态权重演变。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-footer">
+          <div class="slide-footer-left">基于强对偶理论的分布鲁棒多状态投资组合优化</div>
+          <div class="slide-footer-right">15 / 15</div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- PLAYER CONTROLS OVERLAY -->
+  <div class="player-controls" id="playerControls">
+    <button class="control-btn" id="btnPrev" title="上一页 (Left Arrow)">
+      <svg class="icon" viewBox="0 0 24 24">
+        <path d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z" />
+      </svg>
+    </button>
+    <span class="slide-indicator" id="slideIndicator">1 / 15</span>
+    <button class="control-btn" id="btnNext" title="下一页 (Right Arrow / Space)">
+      <svg class="icon" viewBox="0 0 24 24">
+        <path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z" />
+      </svg>
+    </button>
+    <div class="divider"></div>
+    <button class="control-btn" id="btnToc" title="目录 (C / M)">
+      <svg class="icon" viewBox="0 0 24 24">
+        <path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" />
+      </svg>
+    </button>
+    <button class="control-btn" id="btnFullscreen" title="全屏 (F)">
+      <svg class="icon" viewBox="0 0 24 24">
+        <path d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z" />
+      </svg>
+    </button>
+    <button class="control-btn" id="btnHelp" title="快捷键帮助 (H / ?)">
+      <svg class="icon" viewBox="0 0 24 24">
+        <path d="M11,18H13V16H11V18M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,6A4,4 0 0,0 8,10H10A2,2 0 0,1 12,8A2,2 0 0,1 14,10C14,12 11,11.75 11,15H13C13,12.75 16,12.5 16,10A4,4 0 0,0 12,6Z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- SIDEBAR TOC PANEL -->
+  <div class="sidebar-toc" id="sidebarToc">
+    <div class="toc-title">
+      <span>幻灯片导航目录</span>
+      <button class="control-btn" id="btnTocClose" style="width: 24px; height: 24px;">×</button>
+    </div>
+    <ul class="toc-list" id="tocList">
+      <!-- Generated dynamically by JS -->
+    </ul>
+  </div>
+
+  <!-- HELP OVERLAY -->
+  <div class="help-overlay" id="helpOverlay">
+    <div class="help-card">
+      <h3 class="help-title">键盘快捷键说明</h3>
+      <div class="help-row">
+        <span>下一页</span>
+        <span class="help-key">→ / Space</span>
+      </div>
+      <div class="help-row">
+        <span>上一页</span>
+        <span class="help-key">← / Backspace</span>
+      </div>
+      <div class="help-row">
+        <span>第一页 / 最后一页</span>
+        <span class="help-key">Home / End</span>
+      </div>
+      <div class="help-row">
+        <span>打开/关闭 目录</span>
+        <span class="help-key">C / M</span>
+      </div>
+      <div class="help-row">
+        <span>切换全屏</span>
+        <span class="help-key">F</span>
+      </div>
+      <div class="help-row">
+        <span>关闭放大图片/帮助</span>
+        <span class="help-key">Esc</span>
+      </div>
+      <button class="help-close-btn" id="btnHelpClose">知道了</button>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX MODAL -->
+  <div class="modal-overlay" id="lightboxModal">
+    <div class="modal-content">
+      <button class="modal-close" id="lightboxClose">×</button>
+      <img src="" alt="放大图表" class="modal-img" id="lightboxImg">
+      <div class="modal-caption" id="lightboxCaption">图表标题</div>
+    </div>
+  </div>
+
+  <!-- SLIDES CONTROLLER LOGIC -->
+  <script>
+    // Constants & State
+    const VIRTUAL_WIDTH = 1920;
+    const VIRTUAL_HEIGHT = 1080;
+    let currentSlideIndex = 0;
+    const slides = document.querySelectorAll('.slide');
+    const totalSlides = slides.length;
+
+    // Elements
+    const wrapper = document.getElementById('slidesWrapper');
+    const progressFill = document.getElementById('progressFill');
+    const indicator = document.getElementById('slideIndicator');
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    const btnFullscreen = document.getElementById('btnFullscreen');
+    const btnToc = document.getElementById('btnToc');
+    const btnTocClose = document.getElementById('btnTocClose');
+    const sidebarToc = document.getElementById('sidebarToc');
+    const tocList = document.getElementById('tocList');
+    const btnHelp = document.getElementById('btnHelp');
+    const btnHelpClose = document.getElementById('btnHelpClose');
+    const helpOverlay = document.getElementById('helpOverlay');
+    const playerControls = document.getElementById('playerControls');
+    
+    // Lightbox Elements
+    const lightboxModal = document.getElementById('lightboxModal');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCaption = document.getElementById('lightboxCaption');
+    const lightboxClose = document.getElementById('lightboxClose');
+
+    // Slide Titles (for TOC generation)
+    const slideTitles = [
+      "1. 大气封面：分布鲁棒优化投资组合",
+      "2. 问题背景：经典 MV 均值方差痛点",
+      "3. 问题背景：Yang 2006 贡献与三大硬伤",
+      "4. 数据介绍：大类资产构成与来源",
+      "5. 数据特征：描述性统计与危机样本",
+      "6. 原理验证：Yang 2006 原始复现结论",
+      "7. 理论创新：分布鲁棒强对偶化简逻辑",
+      "8. 模型重构：K-Means 聚类与区间模糊集",
+      "9. 凸优化转换：指数锥单层对偶等价目标",
+      "10. 实验设计：五大对照模型与滚动回测",
+      "11. 结果分析：性能指标与交易损耗全景表",
+      "12. 结果分析：资产权重时序与构成对比图",
+      "13. 结果分析：超低换手与倒 U 敏感度曲线",
+      "14. 结果分析：累计财富净值与回撤韧性",
+      "15. 学术总结：方法论贡献与未来展望"
+    ];
+
+    // Initialize Layout & TOC
+    function init() {
+      // Generate TOC list items
+      slideTitles.forEach((title, idx) => {
+        const li = document.createElement('li');
+        li.className = `toc-item ${idx === 0 ? 'active' : ''}`;
+        li.textContent = title;
+        li.addEventListener('click', () => {
+          goToSlide(idx);
+          toggleToc(false);
+        });
+        tocList.appendChild(li);
+      });
+
+      // Handle Scaling
+      adjustScale();
+      window.addEventListener('resize', adjustScale);
+
+      // Render first slide
+      updateSlideDisplay();
+      
+      // Auto-hide controls after inactivity
+      setupControlsAutoHide();
+    }
+
+    // Auto-scale content to fit screen, maintaining 16:9 aspect ratio
+    function adjustScale() {
+      const windowWidth = window.innerWidth;
+      const windowHeight = window.innerHeight;
+      
+      // Calculate scale factors
+      const scaleX = windowWidth / VIRTUAL_WIDTH;
+      const scaleY = windowHeight / VIRTUAL_HEIGHT;
+      
+      // Use the minimum scale to fit both dimensions
+      const scale = Math.min(scaleX, scaleY);
+      
+      // Apply scale and center
+      wrapper.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    }
+
+    // Slide navigation
+    function goToSlide(index) {
+      if (index < 0) index = 0;
+      if (index >= totalSlides) index = totalSlides - 1;
+      
+      currentSlideIndex = index;
+      updateSlideDisplay();
+    }
+
+    function prevSlide() {
+      if (currentSlideIndex > 0) {
+        currentSlideIndex--;
+        updateSlideDisplay();
+      }
+    }
+
+    function nextSlide() {
+      if (currentSlideIndex < totalSlides - 1) {
+        currentSlideIndex++;
+        updateSlideDisplay();
+      }
+    }
+
+    function updateSlideDisplay() {
+      slides.forEach((slide, idx) => {
+        slide.classList.remove('active', 'prev');
+        if (idx === currentSlideIndex) {
+          slide.classList.add('active');
+        } else if (idx < currentSlideIndex) {
+          slide.classList.add('prev');
+        }
+      });
+
+      // Update progress bar
+      const progressPercent = (currentSlideIndex / (totalSlides - 1)) * 100;
+      progressFill.style.width = `${progressPercent}%`;
+
+      // Update indicator text
+      indicator.textContent = `${currentSlideIndex + 1} / ${totalSlides}`;
+
+      // Update active TOC item
+      const tocItems = document.querySelectorAll('.toc-item');
+      tocItems.forEach((item, idx) => {
+        item.classList.remove('active');
+        if (idx === currentSlideIndex) {
+          item.classList.add('active');
+          // Scroll active item into view within sidebar
+          item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
+      
+      // Re-trigger MathJax typesetting for current slide just in case
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise([slides[currentSlideIndex]]).catch(function (err) {
+          console.warn("MathJax Typesetting error: ", err);
+        });
+      }
+    }
+
+    // Toggle Sidebar TOC
+    function toggleToc(show) {
+      if (show === undefined) {
+        sidebarToc.classList.toggle('active');
+      } else if (show) {
+        sidebarToc.classList.add('active');
+      } else {
+        sidebarToc.classList.remove('active');
+      }
+    }
+
+    // Toggle Help Overlay
+    function toggleHelp(show) {
+      if (show === undefined) {
+        helpOverlay.classList.toggle('active');
+      } else if (show) {
+        helpOverlay.classList.add('active');
+      } else {
+        helpOverlay.classList.remove('active');
+      }
+    }
+
+    // Fullscreen controller
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+          console.error(`Error attempting to enable full-screen mode: ${err.message}`);
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    // Image Zoom Lightbox
+    window.openLightbox = function(src, captionText) {
+      lightboxImg.src = src;
+      lightboxCaption.textContent = captionText;
+      lightboxModal.classList.add('active');
+    };
+
+    function closeLightbox() {
+      lightboxModal.classList.remove('active');
+    }
+
+    // Controls Auto-Hide
+    let controlsTimeout;
+    function setupControlsAutoHide() {
+      document.addEventListener('mousemove', () => {
+        playerControls.classList.remove('hidden');
+        clearTimeout(controlsTimeout);
+        controlsTimeout = setTimeout(() => {
+          if (!sidebarToc.classList.contains('active') && !helpOverlay.classList.contains('active') && !lightboxModal.classList.contains('active')) {
+            playerControls.classList.add('hidden');
+          }
+        }, 3000);
+      });
+    }
+
+    // Keyboard Event Handlers
+    document.addEventListener('keydown', (e) => {
+      // Ignore key events if modal or TOC is focused and handling inputs differently, 
+      // but let Esc close open overlays.
+      if (e.key === 'Escape') {
+        closeLightbox();
+        toggleHelp(false);
+        toggleToc(false);
+        return;
+      }
+
+      if (lightboxModal.classList.contains('active')) return;
+
+      switch(e.key) {
+        case 'ArrowRight':
+        case ' ': // Spacebar
+          nextSlide();
+          e.preventDefault();
+          break;
+        case 'ArrowLeft':
+        case 'Backspace':
+          prevSlide();
+          e.preventDefault();
+          break;
+        case 'Home':
+          goToSlide(0);
+          e.preventDefault();
+          break;
+        case 'End':
+          goToSlide(totalSlides - 1);
+          e.preventDefault();
+          break;
+        case 'f':
+        case 'F':
+          toggleFullscreen();
+          break;
+        case 'c':
+        case 'C':
+        case 'm':
+        case 'M':
+          toggleToc();
+          break;
+        case 'h':
+        case 'H':
+        case '?':
+          toggleHelp();
+          break;
+      }
+    });
+
+    // Touch Swipe Gestures for Mobile/Tablet
+    let touchStartX = 0;
+    let touchEndX = 0;
+    
+    document.addEventListener('touchstart', e => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, false);
+    
+    document.addEventListener('touchend', e => {
+      touchEndX = e.changedTouches[0].screenX;
+      handleSwipe();
+    }, false);
+    
+    function handleSwipe() {
+      const threshold = 50; // swipe minimum distance in pixels
+      if (touchEndX < touchStartX - threshold) {
+        nextSlide(); // Swiped left -> next
+      }
+      if (touchEndX > touchStartX + threshold) {
+        prevSlide(); // Swiped right -> prev
+      }
+    }
+
+    // Event Listeners for buttons
+    btnPrev.addEventListener('click', prevSlide);
+    btnNext.addEventListener('click', nextSlide);
+    btnFullscreen.addEventListener('click', toggleFullscreen);
+    btnToc.addEventListener('click', () => toggleToc());
+    btnTocClose.addEventListener('click', () => toggleToc(false));
+    btnHelp.addEventListener('click', () => toggleHelp(true));
+    btnHelpClose.addEventListener('click', () => toggleHelp(false));
+    
+    lightboxClose.addEventListener('click', closeLightbox);
+    lightboxModal.addEventListener('click', (e) => {
+      if (e.target === lightboxModal) closeLightbox();
+    });
+
+    // Start everything
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
