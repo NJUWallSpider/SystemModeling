@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/NJUWallSpider/SystemModeling",
+  "entry_point": "uv run python dro_portfolio.py",
+  "config": {
+    "window": 60,
+    "n_states": 3,
+    "confidence": 0.95,
+    "gamma": 0.001,
+    "transaction_fee": 0.0015,
+    "mv_risk_aversion": 1.0,
+    "ga_population": 40,
+    "ga_generations": 30,
+    "ga_restarts": 10,
+    "ga_mutation_rate": 0.05,
+    "bootstrap_reps": 5000,
+    "bootstrap_block": 12,
+    "random_seed": 20260808
+  },
+  "sample_start": "1990-07-01",
+  "sample_end": "2026-03-01",
+  "months": 429,
+  "out_of_sample_months": 369,
+  "python": "3.9.6",
+  "numpy": "2.0.2",
+  "pandas": "2.3.3",
+  "scipy": "1.13.1",
+  "cvxpy": "1.7.5",
+  "data_sha256": {
+    "Asia_Pacific_ex_Japan_3_Factors.csv": "d80ebc24687b6f5badb2796071fdc936ab644527236b680c71aef78a03c523ce",
+    "BAA.csv": "cad77e67936a601b630184fa06b2ecbd7e9a8dfd71c6dec876fb55edd44435cd",
+    "Europe_3_Factors.csv": "35388ac5f6b1edbfa8fb4de04ef684b73ba8ac2ad1808a52e4a5834dcfc30e06",
+    "GS10.csv": "1c195dec29cdb397bd523a5ca798ea6b176e5d857c977ae331e497bd73066cbf",
+    "Japan_3_Factors.csv": "90f84b3cbc453135efd32994a1b44c3121a5882b936700d73b65674de4dc7f6e",
+    "North_America_3_Factors.csv": "8742eea0ea221aacbe5cebc5605edf74a908db4b4ec7320c244ec16d9c39b90f"
+  }
+}

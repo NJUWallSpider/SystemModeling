@@ -1,0 +1,326 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{balance}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{placeins}
+\usepackage{xurl}
+\usepackage{xcolor}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\argmin}{\mathop{\mathrm{arg\,min}}}
+\newcommand{\E}{\mathbb{E}}
+\interdisplaylinepenalty=2500
+
+\begin{document}
+
+\title{Revisiting Yang's Genetic Portfolio Model: Exact Optimization and Statistically Calibrated Robustness}
+
+\author{\IEEEauthorblockN{Anonymous Author(s)}}
+
+\maketitle
+
+\begin{abstract}
+Yang's 2006 portfolio study used a genetic algorithm to maximize state-weighted expected log utility, while leaving the state probabilities only loosely specified. We first conduct a moment-matched partial replication from Yang's published summary statistics. We then show that the reconstructed fixed-scenario allocation subproblem is concave, give a condition for uniqueness, and replace the heuristic search by deterministic convex optimization. A distributionally robust model addresses the substantive uncertainty that remains---finite-sample error in state probabilities---using simultaneous Wilson intervals computed inside every rolling window and an exact reformulation by linear-programming duality. A controlled monthly backtest on six public stock and bond proxies from 1990 through 2026 separates solver, regularization, and robustness effects. The exact nominal solver matches or exceeds the GA objective in all 369 rolling windows and is twenty times faster. Robustness does not significantly improve net Sharpe, but relative to the exact nominal model it lowers annualized volatility by 7.29 percentage points and drawdown magnitude by 18.59 points; paired 95\% circular-block intervals exclude zero for both differences. Thus GA is unnecessary for the reconstructed fixed-scenario subproblem, whereas explicit probability-uncertainty modeling materially changes realized risk.
+\end{abstract}
+
+\begin{IEEEkeywords}
+distributionally robust optimization, genetic algorithms, log utility, portfolio optimization, probability uncertainty
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Portfolio optimization is unusually vulnerable to estimated inputs. Small changes in expected returns can produce large changes in optimized weights \cite{michaud1989,chopra1993}, helping a naive equally weighted portfolio remain a demanding empirical benchmark \cite{demiguel2009}. Yang \cite{yang2006} responded to this difficulty with a state-dependent portfolio system solved by a genetic algorithm (GA). The paper reported gains over mean--variance (MV) allocation \cite{markowitz1952} and emphasized the GA's ability to accommodate future uncertainty.
+
+Two distinct issues were thereby bundled together. The first is numerical: how should a state-weighted log-utility objective be optimized? The second is statistical: how reliable are the state probabilities entering that objective? Re-examining them separately changes the diagnosis. Once state returns and probabilities are fixed, the core Yang allocation is a concave maximization over the simplex. A GA is therefore not needed to navigate nonconvexity. Yet exact solution does not make the estimated probabilities correct. Treating their empirical frequencies as known merely replaces optimization error by estimation error.
+
+This paper makes four contributions. First, it supplies an explicit moment-matched replication audit using Yang's published moments and reported GA settings. Second, it proves concavity and states a transparent uniqueness condition for the nominal problem. Third, it constructs a probability ambiguity set from Bonferroni-corrected Wilson intervals \cite{wilson1927}. Linear-programming (LP) duality turns the resulting max--min problem into a globally solvable exponential-cone program. The ambiguity width is therefore learned from each training sample rather than selected using test performance. Fourth, it performs a controlled ablation: Yang-GA and Yang-Exact share exactly the same scenarios, objective, and feasible set; Reg-Exact adds only concentration and turnover control; DRO-Exact changes only the probability model relative to Reg-Exact. All methods are long-only and fully invested, and transaction costs use drift-adjusted pretrade weights.
+
+The empirical conclusion is deliberately narrower than a claim of universal outperformance. Exact optimization removes a measurable GA optimality gap at one twentieth of the runtime. The statistically calibrated robust solution acts as risk insurance: it is more diversified and suffers materially lower volatility and drawdown, but its Sharpe advantage is not statistically distinguishable from zero. This distinction is central to a credible reassessment of Yang \cite{yang2006}.
+
+\section{Related Work}
+
+Robust portfolio models predate modern data-driven DRO. Goldfarb and Iyengar \cite{goldfarb2003} placed confidence regions around estimated market parameters and derived tractable conic portfolios. Garlappi, Uppal, and Wang \cite{garlappi2007} used multiple priors to represent uncertainty in expected returns, while Glasserman and Xu \cite{glasserman2014} measured model risk through relative-entropy neighborhoods. These approaches share the insight that optimization amplifies estimation error, but differ in whether uncertainty is attached to parameters, priors, or an entire reference distribution.
+
+Data-driven DRO makes that statistical layer explicit. Moment ambiguity sets can yield finite-sample guarantees and semidefinite reformulations \cite{delage2010}; Wasserstein balls provide another route to performance guarantees and finite convex programs \cite{esfahani2018}. Our construction is deliberately smaller and more interpretable: support points are the learned market states, only their probability vector is ambiguous, and simultaneous count intervals define a box intersected with the simplex. The contribution is not a new general-purpose ambiguity geometry. It is the controlled connection of a replication and solver audit to a statistically calibrated replacement for Yang's unspecified state probabilities.
+
+\section{Moment-Matched Replication of Yang (2006)}
+
+Exact numerical replication is impossible because Yang's proprietary MSCI return panel is not distributed, the random state generator is not specified sufficiently to reconstruct it, and the MV risk-aversion coefficient is unreported. We therefore perform a transparent partial replication rather than label a modern-data experiment as the original one. A 420-month Gaussian panel is whitened and recolored so that its eight means, standard deviations, and correlation matrix match Yang's Table~I to machine precision. The reconstruction retains the reported 60-month window, five states, 40 candidates, 30 generations, 5\% mutation rate, and averages performance statistics over 25 seeded GA repetitions. For the unspecified MV coefficient we fix $\delta=10$ and disclose it in the replication manifest. States are deterministic ranks of the equal-weight market return; within-state observations are retained in expected log utility.
+
+Table~\ref{tab:replication} distinguishes numerical from qualitative agreement. The proprietary-sample Sharpe values are not recovered, as expected. The principal GA-versus-traditional result is: both GA variants exceed both traditional baselines, and the five-state version reduces monthly volatility from 4.73\% to 4.54\%. The final GA ranking is not reproduced: GA-Multi's Sharpe is 0.1200 versus 0.1215 for GA-Single. This partial success motivates a structural audit. A favorable GA ranking can be sample-dependent evidence about an allocation rule; it is not evidence that a stochastic solver is required.
+
+\begin{table}[t]
+\caption{Moment-Matched Partial Replication of Yang (2006)}
+\label{tab:replication}
+\centering
+\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lrrl}
+\toprule
+Method & Yang Sharpe & Rep. Sharpe & Recovered feature \\
+\midrule
+Mean--Variance & 0.1435 & 0.0771 & traditional baseline \\
+Bayesian & 0.1428 & 0.0902 & traditional baseline \\
+GA-Single & 0.1632 & 0.1215 & above both baselines \\
+GA-Multi & 0.1816 & 0.1200 & above both; lower vol. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{From Genetic Search to Exact Optimization}
+
+\subsection{Nominal state-weighted log utility}
+
+Let $w\in\R^N$ denote portfolio weights and
+\begin{equation}
+ \Delta=\{w\in\R^N:w\geq 0,\ \one^\top w=1\}.
+\end{equation}
+For $S$ states, let $r_s\in\R^N$ be the vector of simple returns and $\hat p_s$ its estimated probability. Assuming $1+r_s^\top w>0$, the reconstructed core allocation is
+\begin{equation}
+ \max_{w\in\Delta} F(w),\qquad
+ F(w)=\sum_{s=1}^{S}\hat p_s\log(1+r_s^\top w).
+ \label{eq:nominal}
+\end{equation}
+This is the one-period state subproblem optimized in each rolling window. It retains Yang's expected log-wealth criterion, related to growth-optimal allocation \cite{kelly1956}, while making the scenario construction reproducible.
+
+\begin{proposition}[GA is unnecessary for the reconstructed subproblem]
+Problem \eqref{eq:nominal} is a convex optimization problem in the standard sense of maximizing a concave objective over a convex set. Every KKT point is globally optimal. If, for every nonzero $d$ satisfying $\one^\top d=0$, some positive-probability state has $r_s^\top d\neq0$, the optimizer is unique.
+\end{proposition}
+
+\emph{Proof.} Direct differentiation gives
+\begin{equation}
+ \nabla^2 F(w)=-\sum_{s=1}^{S}
+ \frac{\hat p_s r_s r_s^\top}{(1+r_s^\top w)^2}\preceq0.
+ \label{eq:hessian}
+\end{equation}
+Thus $F$ is concave and standard KKT sufficiency applies \cite{boyd2004}. For any feasible direction $d$ in the simplex tangent space,
+$d^\top\nabla^2F(w)d$ is strictly negative precisely when at least one positive-probability state has $r_s^\top d\neq0$. The stated spanning condition therefore makes $F$ strictly concave on $\Delta$, implying uniqueness. \hfill$\square$
+
+The proposition is structural, not a claim that every possible portfolio extension is convex. Discrete lot sizes, fixed costs, cardinality constraints, or nonconcave preferences can justify heuristics. They are absent from \eqref{eq:nominal}. A linear self-financing scenario tree with concave terminal utility also preserves convexity when expressed in holdings, but our experiment tests the simpler allocation subproblem actually identified above.
+
+\subsection{Probability uncertainty is the remaining problem}
+
+Equation \eqref{eq:nominal} treats $\hat p$ as exact even though it is estimated from only $m$ observations. Distributionally robust optimization (DRO) instead protects against a set of plausible distributions \cite{delage2010,rahimian2022}. Let $n_s$ be the number of observations assigned to state $s$, $\hat p_s=n_s/m$, and $1-\alpha$ the desired family-wise confidence level. Define
+\begin{align}
+ z&=\Phi^{-1}\!\left(1-\frac{\alpha}{2S}\right),\quad
+ D=1+\frac{z^2}{m},\\
+ c_s&=\frac{\hat p_s+z^2/(2m)}{D},\\
+ h_s&=\frac{z}{D}\sqrt{\frac{\hat p_s(1-\hat p_s)}{m}+\frac{z^2}{4m^2}},
+\end{align}
+and $l_s=\max(0,c_s-h_s)$, $u_s=\min(1,c_s+h_s)$. Bonferroni correction targets a family-wise coverage level of $1-\alpha$. Because the marginal Wilson intervals have approximate rather than exact coverage, the simultaneous guarantee is nominal. The ambiguity set is
+\begin{equation}
+ \mathcal P=\{p\geq0:\one^\top p=1,\ l\leq p\leq u\}.
+ \label{eq:ambiguity}
+\end{equation}
+Because every Wilson interval contains $\hat p_s$, $\mathcal P$ is nonempty. Its width changes with the observed counts; there is no test-set-tuned radius.
+
+To separate three effects, we add the economically interpretable penalty
+\begin{equation}
+ C(w;v)=\gamma\left\|w-\frac{\one}{N}\right\|_2^2
+ +\frac{\kappa}{2}\|w-v\|_1,
+ \label{eq:penalty}
+\end{equation}
+where $v$ is the drifted pretrade portfolio. The first term controls cross-sectional concentration; only the second directly controls turnover. The proposed problem is
+\begin{equation}
+ \max_{w\in\Delta}\ \min_{p\in\mathcal P}
+ \sum_s p_s\log(1+r_s^\top w)-C(w;v).
+ \label{eq:dro}
+\end{equation}
+
+\begin{proposition}[Exact robust reformulation]
+If $\sum_s l_s\leq1\leq\sum_s u_s$, problem \eqref{eq:dro} is a concave maximization and is equivalent to
+\begin{align}
+ \max_{w,\lambda,a,b}\quad
+ &\lambda-u^\top a+l^\top b-C(w;v) \label{eq:dualobj}\\
+ \mathrm{s.t.}\quad
+ &\lambda\one-a+b\leq q(w),\quad a,b\geq0,\quad w\in\Delta,\label{eq:dualcon}
+\end{align}
+where $q_s(w)=\log(1+r_s^\top w)$.
+\end{proposition}
+
+\emph{Proof.} For fixed $w$, the inner problem is a feasible, bounded LP. LP strong duality gives \eqref{eq:dualobj}--\eqref{eq:dualcon}; no appeal to Slater's condition is needed. For each fixed $p$, $p^\top q(w)$ is concave. Its pointwise infimum over $\mathcal P$ is concave because, for $0\leq\theta\leq1$, the concavity inequality holds for every $p$ and hence after minimization. Finally, subtracting convex $C$ preserves concavity. \hfill$\square$
+
+The adversary is also interpretable. Starting from $p=l$, it allocates the residual mass $1-\one^\top l$ to states in ascending order of $q_s(w)$, stopping at each $u_s$. Thus the box-simplex adversary shifts as much admissible probability as possible toward low-utility states.
+
+\section{Experimental Design}
+
+\subsection{Data and state construction}
+
+The data comprise 429 monthly observations from July 1990 through March 2026. Four equity proxies are total returns for North America, Europe, Japan, and Asia Pacific excluding Japan, constructed as the regional market excess return plus the U.S. risk-free rate from the Kenneth French Data Library \cite{frenchdata}. The two bond proxies use monthly 10-year Treasury (GS10) and seasoned Baa corporate yields (BAA) from FRED \cite{fredgs10,fredbaa}. Following a duration approximation, bond return is $y_{t-1}/12-D(y_t-y_{t-1})$, with $D=7.5$ for Treasury and $D=7.0$ for corporate bonds. These are transparent public proxies, not exact total-return indexes.
+
+Every month uses the previous 60 months for estimation and the next month only for evaluation, producing 369 synchronized out-of-sample observations from July 1995 through March 2026. Asset returns are standardized within the training window solely for K-means distance calculations \cite{lloyd1982}. Cluster centers are then computed in original return units. We pre-specify three adverse, normal, and favorable regimes: five states with a 60-month window leave probability counts too sparse for useful simultaneous intervals. Thirty deterministic K-means initializations are used, and states are ordered only for presentation.
+
+\subsection{Controlled ablations and execution}
+
+Table~\ref{tab:design} shows what changes in each comparison. Equal Weight and long-only MV are external benchmarks. Yang-GA uses 40 candidates and 30 generations, matching Yang's reported scale, with the best result from ten deterministic restarts. This is generous to the heuristic. Yang-Exact solves the identical objective with an exponential-cone solver. Reg-Exact adds \eqref{eq:penalty}; DRO-Exact changes only nominal probabilities to \eqref{eq:ambiguity}. We set $\gamma=0.001$, $\kappa=0.0015$, and confidence to 95\% before the backtest. The value of $\kappa$ equals the assumed one-way trading cost of 15 basis points, rather than a value selected for favorable test returns. A pre-specified one-factor sensitivity grid reports every $\gamma\in\{0,10^{-4},10^{-3},10^{-2}\}$ and confidence level in $\{90\%,95\%,99\%\}$; it is diagnostic and does not select a winner.
+
+\begin{table}[t]
+\caption{Controlled Experimental Chain}
+\label{tab:design}
+\centering
+\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{lcccc}
+\toprule
+Method & States & Probability & Penalty & Solver \\
+\midrule
+Equal Weight & -- & -- & -- & fixed \\
+MV & sample & nominal & -- & exact \\
+Yang-GA & same 3 & empirical & -- & GA \\
+Yang-Exact & same 3 & empirical & -- & conic \\
+Reg-Exact & same 3 & empirical & \eqref{eq:penalty} & conic \\
+DRO-Exact & same 3 & Wilson box & \eqref{eq:penalty} & conic \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All portfolios obey the same long-only simplex. If $w_{t-1}$ was the previous target and $r_t$ is realized before the next rebalance, the next pretrade weight is
+\begin{equation}
+ v_{t,i}=\frac{w_{t-1,i}(1+r_{t,i})}{1+w_{t-1}^\top r_t}.
+\end{equation}
+One-way turnover is $\tau_t=\|w_t-v_t\|_1/2\in[0,1]$, and net return is $w_t^\top r_{t+1}-0.0015\tau_t$. The initial portfolio is equal weight. This corrects the infeasible turnover and negative-wealth artifacts that arise when leveraged MV and simplex methods are compared under different rules.
+
+We report annualized compounded return, volatility, excess-return Sharpe ratio, maximum drawdown, turnover, and Herfindahl concentration. Specifically, with monthly net portfolio return $R_t^{\mathrm{net}}$ and monthly risk-free rate $R_{f,t}$, we compute
+\begin{equation}
+ \mathrm{SR}=\sqrt{12}\,
+ \frac{\overline{R_t^{\mathrm{net}}-R_{f,t}}}
+ {\operatorname{sd}(R_t^{\mathrm{net}}-R_{f,t})}.
+ \label{eq:sharpe}
+\end{equation}
+Inference uses 5,000 paired circular-block resamples with fixed 12-month blocks \cite{politis1992}; the same time indices are applied to every method, preserving cross-method dependence and short-run serial structure. The bootstrap estimates paired differences in Sharpe, annualized volatility, and maximum drawdown. Models are implemented in CVXPY \cite{diamond2016} and solved primarily with Clarabel. Code, data, and replication artifacts are available at \url{https://github.com/NJUWallSpider/SystemModeling}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../cifer_results/fig2_solver_audit.pdf}
+\caption{Solver audit. (a) The exact nominal objective exceeds the best of ten GA restarts in every rolling window. The dashed line is the median log-scale gap. (b) Runtime for all 369 allocations on the same ARM64 workstation; state clustering is shared and excluded.}
+\label{fig:solver}
+\end{figure*}
+
+\section{Results}
+
+\subsection{The solver question has a decisive answer}
+
+Yang-Exact attains at least the GA objective in all 369 windows. The exact-minus-GA utility gap has median $4.93\times10^{-4}$, 5th percentile $1.45\times10^{-4}$, and maximum $2.44\times10^{-3}$. These are not failed random starts: Yang-GA already uses ten restarts. The full GA backtest takes 21.06 seconds versus 1.04 seconds for Yang-Exact, a 20.2-fold slowdown. Figure~\ref{fig:solver} displays both results. Exact and GA net Sharpes differ by 0.030 in favor of exact, but the paired 95\% interval $[-0.017,0.073]$ includes zero. The theoretical case against GA does not rely on a statistically significant return difference: a slower heuristic with a positive objective gap is unnecessary when the problem class admits a deterministic global solution.
+
+\subsection{Robustness buys risk protection, not free return}
+
+Table~\ref{tab:performance} reports returns net of transaction costs. Yang-Exact has the highest point Sharpe, 0.533, but is almost a corner solution: mean Herfindahl concentration is 0.976, annualized volatility is 16.44\%, and maximum drawdown is 57.54\%. The concentration penalty alone reduces turnover but does not resolve the probability error: Reg-Exact still has a 57.61\% drawdown and lower Sharpe.
+
+DRO-Exact changes that risk profile. Relative to Yang-Exact, annualized volatility falls 44.3\%, drawdown magnitude falls 32.3\%, and concentration falls from 0.976 to 0.671. Its annualized return is correspondingly lower, 6.64\% versus 10.13\%. Net Sharpe is 0.499, close to Equal Weight (0.490), MV (0.512), Yang-GA (0.502), and Yang-Exact (0.533). This is a risk-return trade rather than dominance on every metric.
+
+\begin{table*}[t]
+\caption{Out-of-Sample Performance, Net of 15 Basis-Point One-Way Costs}
+\label{tab:performance}
+\centering
+\small
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Method & Ann. return & Ann. vol. & Sharpe & Max DD & Turnover & HHI & Time (s) \\
+\midrule
+Equal Weight & 7.15\% & 10.49\% & 0.490 & $-37.69\%$ & 1.09\% & 0.167 & 0.00 \\
+MV (long-only) & 9.60\% & 15.99\% & 0.512 & $-56.82\%$ & 6.16\% & 0.956 & 0.61 \\
+Yang-GA & 9.20\% & 15.36\% & 0.502 & $-56.24\%$ & 14.14\% & 0.721 & 21.06 \\
+Yang-Exact & 10.13\% & 16.44\% & \textbf{0.533} & $-57.54\%$ & 5.78\% & 0.976 & 1.04 \\
+Reg-Exact & 8.70\% & 16.41\% & 0.453 & $-57.61\%$ & \textbf{2.90\%} & 0.873 & 1.05 \\
+DRO-Exact & 6.64\% & \textbf{9.15\%} & 0.499 & $\mathbf{-38.95\%}$ & 4.04\% & 0.671 & 1.47 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The cumulative paths in Fig.~\ref{fig:wealth} clarify the trade. Nominal optimizers compound faster in calm expansions but surrender much more in the 2008 crisis. DRO-Exact gives up terminal wealth while smoothing the path. The shaded regions denote the global financial crisis, the early COVID-19 shock, and the 2022 tightening period.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../cifer_results/fig1_cumulative_wealth_column.pdf}
+\caption{Net out-of-sample cumulative wealth on a log scale. All methods use the same test months, feasible set, drift-aware turnover convention, and transaction-cost rate. Shading marks three stress periods.}
+\label{fig:wealth}
+\end{figure}
+
+\subsection{What the adversary changes}
+
+Figure~\ref{fig:probability} opens the robust model's black box. For a fixed candidate portfolio, states are reordered from low to high portfolio utility. The worst-case distribution begins at the simultaneous lower bounds and fills low-utility states subject to the upper bounds. In the three displayed windows it removes probability from high-utility states and adds it to the lowest available states. The allocation shift varies because the empirical counts, Wilson widths, centers, and candidate portfolio all change through time.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../cifer_results/fig3_probability_shift_column.pdf}
+\caption{Empirical and portfolio-specific worst-case probabilities in selected GFC, COVID-19, and rate-hike windows. States are sorted by DRO portfolio utility, not by realized test returns.}
+\label{fig:probability}
+\end{figure}
+
+The paired bootstrap in Table~\ref{tab:bootstrap} prevents both return and risk estimates from being oversold. Every 95\% interval for the DRO-minus-baseline net Sharpe difference contains zero. Relative to Yang-Exact, however, the annualized-volatility difference is $-7.29$ percentage points with interval $[-9.40,-5.08]$, and the maximum-drawdown difference is $+18.59$ points with interval $[2.06,34.80]$, where positive means a shallower drawdown. Thus the data support lower realized risk, not improved risk-adjusted return. The drawdown interval should still be read cautiously because maximum drawdown is a path-dependent extreme statistic.
+
+\begin{table}[H]
+\caption{Paired Inference: DRO-Exact Minus Yang-Exact}
+\label{tab:bootstrap}
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrr}
+\toprule
+Metric & Difference & 95\% interval \\
+\midrule
+Net Sharpe & $-0.034$ & [$-0.339$, 0.293] \\
+Ann. volatility (pp) & $\mathbf{-7.29}$ & $\mathbf{[-9.40,-5.08]}$ \\
+Maximum drawdown (pp) & $\mathbf{18.59}$ & $\mathbf{[2.06,34.80]}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sensitivity without winner selection}
+
+Table~\ref{tab:sensitivity} reports the entire pre-specified grid. Increasing $\gamma$ steadily lowers volatility, HHI, and turnover, with no monotone return or Sharpe improvement; the choice is a diversification preference, not a backtest optimization. Raising confidence from 90\% to 99\% widens the mean probability interval from 0.233 to 0.315 and lowers realized volatility from 9.74\% to 8.65\%. Return is approximately flat between the 95\% and 99\% cases rather than following a mechanically monotone path. The risk-protection conclusion is therefore directionally stable, while its economic price depends on the stated calibration.
+
+\begin{table}[H]
+\caption{Pre-Specified One-Factor DRO Sensitivity (Net Returns)}
+\label{tab:sensitivity}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+Setting & Ret. & Vol. & Sharpe & HHI & Turn. \\
+\midrule
+\multicolumn{6}{l}{$\gamma$ sensitivity} \\
+0 & 7.14\% & 9.75\% & 0.523 & 0.806 & 4.56\% \\
+$10^{-4}$ & 7.23\% & 9.58\% & 0.539 & 0.787 & 4.32\% \\
+$10^{-3}$ (base) & 6.64\% & 9.15\% & 0.499 & 0.671 & 4.04\% \\
+$10^{-2}$ & 6.32\% & 7.67\% & 0.539 & 0.355 & 2.59\% \\
+\midrule
+\multicolumn{6}{l}{Confidence sensitivity} \\
+90\% & 6.86\% & 9.74\% & 0.496 & 0.685 & 3.85\% \\
+95\% (base) & 6.64\% & 9.15\% & 0.499 & 0.671 & 4.04\% \\
+99\% & 6.67\% & 8.65\% & 0.526 & 0.668 & 4.18\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+
+\section{Limitations and Implications}
+
+The analysis has five important boundaries. First, the replication is moment-matched because the original observations and a fully specified state generator are unavailable; it tests published qualitative claims rather than reproducing proprietary-sample numbers. Second, the structural result diagnoses the fixed-scenario expected-log subproblem, not every model that can be labeled genetic portfolio optimization. Mixed-integer constraints could change the conclusion. Third, K-means is descriptive rather than a predictive state-transition model. The intervals quantify multinomial count uncertainty conditional on the learned partition; they do not cover uncertainty in cluster centers or assignments. A sample-split clustering design or a joint ambiguity set is a natural extension.
+
+Fourth, Wilson intervals and their Bonferroni correction are transparent but conservative. Their average width is 0.260 in the baseline, explaining part of the robust model's return sacrifice. This conservatism is preferable to choosing a radius from the test Sharpe, but likelihood-ratio or Wasserstein regions may yield a different trade. Fifth, the public bond series are duration-based yield proxies. The experiment is reproducible and spans multiple crises, but it is not a literal reconstruction of Yang's proprietary MSCI sample.
+
+These limitations sharpen rather than weaken the main implication. Computational intelligence should be used where the model requires it. In \eqref{eq:nominal}, a GA adds stochastic approximation error to a problem with known convex structure. The genuine hard problem is epistemic: how states and their probabilities should be learned. A statistically calibrated ambiguity set makes that uncertainty explicit, exposes the adversary's behavior, and permits honest assessment of the price paid for protection.
+
+\section{Conclusion}
+
+Revisiting Yang's reconstructed fixed-scenario portfolio subproblem yields a clean separation. Expected log utility over fixed state returns and probabilities is concave on the simplex, often strictly so; an exact conic solver is faster and attains no lower objective value than the tested GA. The state probabilities, however, remain estimated quantities. Bonferroni--Wilson bounds convert their finite-sample uncertainty into a reproducible box-simplex ambiguity set, and LP duality gives an exact single-level DRO formulation.
+
+Across 369 out-of-sample months, DRO does not deliver a statistically significant Sharpe improvement. Relative to the exact nominal model, paired circular-block intervals support lower realized volatility and a shallower maximum drawdown, while point estimates show lower concentration. The sensitivity grid confirms that stronger probability protection consistently lowers volatility without supplying a free return improvement. The defensible conclusion is therefore not that robustness dominates, but that it turns an undocumented probability assumption into a visible, statistically motivated risk choice. GA was unnecessary for the reconstructed optimization subproblem; uncertainty modeling was not.
+
+\FloatBarrier
+\balance
+\bibliographystyle{IEEEtranBST2/IEEEtran}
+\bibliography{cifer2026_refs}
+
+\end{document}

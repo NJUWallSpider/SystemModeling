@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/NJUWallSpider/SystemModeling",
+  "entry_point": "uv run python reproduce_yang2006.py",
+  "maximum_absolute_mean_error": 6.938893903907228e-18,
+  "maximum_absolute_covariance_error": 4.336808689942018e-18,
+  "assumptions": {
+    "months": 420,
+    "rolling_window": 60,
+    "risk_aversion": 10.0,
+    "ga_repetitions": 25,
+    "ga_population": 40,
+    "ga_generations": 30,
+    "ga_mutation_rate": 0.05,
+    "states": 5,
+    "seed": 42
+  }
+}

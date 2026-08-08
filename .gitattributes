@@ -1,0 +1,2 @@
+*.bst text eol=lf whitespace=-trailing-space,-blank-at-eof
+*.cls text eol=lf whitespace=-trailing-space,-blank-at-eof

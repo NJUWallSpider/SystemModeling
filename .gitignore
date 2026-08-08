@@ -1,0 +1,44 @@
+# Operating-system and editor files
+.DS_Store
+*.swp
+*~
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local smoke-test outputs
+cifer_results_quick*/
+
+# LaTeX build products (the source and final PDF remain tracked)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/paper_pages*/
+paper/layout_check/
+paper/final_layout_check/
+paper/table9_*check/
+paper/table9_layout*/
+paper/.ruff_cache/
+
+# Upstream template examples not needed to build this paper
+paper/IEEE-conference-template-062824.pdf
+paper/IEEE-conference-template-062824.synctex.gz
+paper/IEEE-conference-template-062824.tex
+paper/IEEEtran_HOWTO.pdf
+paper/fig1.png
+paper/IEEEtranBST2/IEEEabrv.bib
+paper/IEEEtranBST2/IEEEexample.bib
+paper/IEEEtranBST2/IEEEfull.bib
+paper/IEEEtranBST2/IEEEtranS.bst
+paper/IEEEtranBST2/IEEEtran_bst_HOWTO.pdf
+paper/IEEEtranBST2/README
